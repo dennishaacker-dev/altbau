@@ -129,9 +129,9 @@ const INK='#33241f',RED='#a32a1c',GOLD='#c9973f',DEEP='#5e1913';
 // legionary
 const Lg={
  body:cut('M23,17 L22,13 C21,4 30,1 35,4 C38,6 38,9 38,10 L40.5,11.2 L38,12.2 L38.3,15.5 L36.5,19 L33,20 L40,24 L41,60 L43,63 L41,80 L41,93 L47,97 L47,100 L34,100 L35,82 L33,68 L28,80 L24,93 L29,97 L29,100 L16,100 L18,90 L21,76 L21,62 L20,60 L21,34 L20,26 L27,20 L20,19 Z'),
- crest:cut('M20,12 C16,1 26,-7 38,-2 C40,-1 40,1 39,3 C32,0 25,2 24,11 Z'),
- shield:cut('M27,27 C34,24 44,24 50,27 C52,42 52,60 50,75 C44,78 33,78 27,75 C25,60 25,42 27,27 Z'),
- trim:cut('M37.6,30 L39.4,30 L39.4,43 A5.5,5.5 0 0,1 43.6,48 L48,43 L46.5,51 L48,59 L43.4,54 A5.5,5.5 0 0,1 39.4,57 L39.4,72 L37.6,72 L37.6,57 A5.5,5.5 0 0,1 33.6,54 L29,59 L30.5,51 L29,43 L33.4,48 A5.5,5.5 0 0,1 37.6,43 Z',.7),
+ crest:cut('M28.6,3 L28.8,-1 C27,-3 28,-6 30,-6 C32,-5.6 32,-3 31,-1.4 L31.4,3 Z M29,-5 C22,-10 13,-5 12,5 C11,12 13,17 10,22 C17,20 19,13 19,7 C19.4,1 23,-2 29,-2 Z'),
+ shield:cut('M38.5,22 C47,23 52,36 52,51 C52,66 47,79 38.5,80 C30,79 25,66 25,51 C25,36 30,23 38.5,22 Z'),
+ trim:cut('M37.7,27 L39.3,27 L39.9,42 C43.5,43 44.5,47 44.5,51 C44.5,55 43.5,59 39.9,60 L39.3,75 L37.7,75 L37.1,60 C33.5,59 32.5,55 32.5,51 C32.5,47 33.5,43 37.1,42 Z',.7),
  pilum:cut('M20.4,100 L20.4,-14 L20.9,-14 L20.6,-32 L19.6,-35 L21.5,-40 L23.4,-35 L22.4,-32 L22.1,-14 L22.6,-14 L22.6,100 Z')};
 const soldier=()=>{const g=new THREE.Group(),i=new THREE.Group();i.add(piece(Lg.pilum,'#6d4526',-1.6),piece(Lg.body,INK,0),piece(Lg.crest,RED,-.8),piece(Lg.shield,RED,2.2),piece(Lg.trim,GOLD,3.4));i.position.x=-32;const s=new THREE.Group();s.add(i);g.add(s);return g};
 const HGT=.40;
@@ -149,11 +149,12 @@ const C={torso:cut('M26,23 L26,18 C22,15 21.5,8 25,5 C28.5,2.4 35,2.8 37,6.4 C37
  laurel:cut([[25,13,-70],[24.6,10,-50],[25.6,7,-30],[28,4.8,-5],[31,3.8,12],[34,4.4,30],[36.4,6.4,50]].map(([x,y,a])=>{a=a*Math.PI/180;const p=(u,v)=>`${x+u*Math.cos(a)-v*Math.sin(a)},${y+u*Math.sin(a)+v*Math.cos(a)}`;return`M${p(-2,0)} Q${p(0,-1.7)} ${p(2.9,-1.5)} Q${p(.6,.8)} ${p(-2,0)}Z`}).join(' '),.7),
  cuirass:cut('M25,26 L35,25.5 C40,28 41.8,33 41.4,38 C41,42 40.4,44 41,47.6 L23.6,47.6 C22.5,42 21,36 22,30 Z M33,32 C35,35 37,36 40,35.6 L40,36.8 C36,37.4 33.4,36 32,32.6 Z M34.5,39 L39,39.6 L39,40.4 L34.5,39.9 Z M34.5,42.4 L38.8,43 L38.8,43.8 L34.5,43.3 Z',.8),
  drape:cut('M20,27 C23,21.5 32,21.5 38,25 C40,27 39,30 36,31 C30,33 25,36 21,43 C18.5,38 18.5,31 20,27 Z',.8),
+ hair:cut('M37.2,7 C36,2.6 29,1.6 25,4.4 C21,7.6 21.6,14 25,18.4 C26.6,18.6 27.4,16.6 27.6,14.4 C28.6,13 30,13 30.4,11 C31,8.6 33.6,9 37.2,7 Z',.8),
  skirt:cut([0,1,2,3,4].map(i=>`M${23.5+i*4},52 l2.8,0 l${.4+(i-1.5)*.35},11 l-1.8,2 l-1.8,-2 Z`).join(' ')+' M23,48 L41.6,48 L42,50.6 L23,50.6 Z',.7)};
 const caesar=new THREE.Group(),cH=new THREE.Group(),cI=new THREE.Group();cI.position.x=-32;cH.scale.setScalar(.56/100);cH.add(cI);caesar.add(cH);
 const leg=(x,z)=>{const h=new THREE.Group();h.position.set(x,38,z);const m=piece(C.leg,INK,0);m.position.y=-100;h.add(m);cI.add(h);return h};
 const legB=leg(28,-1.4),legF=leg(35,1.4);const cloak=piece(C.cloak,RED,-3);const fold=piece(C.fold,DEEP,-1.8);
-cI.add(cloak,fold,piece(C.torso,INK,0),piece(C.cuirass,'#8a5a34',1.3,{metalness:.35,roughness:.55}),piece(C.drape,RED,2.2),piece(C.skirt,GOLD,1.3),piece(C.laurel,GOLD,1.3,{metalness:.3,roughness:.5}));const arm=new THREE.Group();arm.position.set(31,70,2.4);const am=piece(C.arm,'#46322a',0);am.position.set(-31,-70,1);arm.add(am);cI.add(arm);
+cI.add(cloak,fold,piece(C.torso,INK,0),piece(C.cuirass,'#8a5a34',1.3,{metalness:.35,roughness:.55}),piece(C.drape,RED,2.2),piece(C.hair,'#7a5334',1.3),piece(C.skirt,GOLD,1.3));const arm=new THREE.Group();arm.position.set(31,70,2.4);const am=piece(C.arm,'#46322a',0);am.position.set(-31,-70,1);arm.add(am);cI.add(arm);
 caesar.position.set(-.235,LH,.12);stage.add(caesar);
 
 // river strips
@@ -162,7 +163,8 @@ function strip(w,y,col,amp,ph,o){const n=160,pos=new Float32Array((n+1)*6),ix=[]
   const m=new THREE.Mesh(g,mat(col,o));m.receiveShadow=m.castShadow=true;m.frustumCulled=false;stage.add(m);
   m.userData.up=(t,k)=>{m.visible=k>.01;for(let i=0;i<=n;i++){const u=i/n,z=lerp(RZ0,RZ1-.12,u),tp=(.25+.75*Math.min(1,u*1.7))*(1+.5*ss(.85,1,u)),x=riverX(z)*1,e=amp*Math.sin(u*70+ph-t*7),f=amp*Math.sin(u*63+ph*2-t*6.2);const yy=.004+y*k*(1+.25*Math.sin(u*40-t*5+ph));pos.set([x-(w/2*tp+e)*k,yy,z, x+(w/2*tp+f)*k,yy,z],i*6)}g.attributes.position.needsUpdate=true;g.computeVertexNormals()};return m}
 const flowT=(()=>{const c=cv(256,512),g=c.getContext('2d');g.fillStyle='#1d7398';g.fillRect(0,0,256,512);seed=55;for(let i=0;i<46;i++){const x=rnd()*256,y=rnd()*512,l=140+rnd()*200,a=5+rnd()*8,w=3+rnd()*8;g.strokeStyle=['rgba(14,70,105,.85)','rgba(14,84,120,.8)','rgba(80,170,200,.85)','rgba(80,170,200,.8)','rgba(225,245,240,.85)'][rnd()*5|0];g.lineWidth=w;g.lineCap='round';for(const o of[-512,0,512]){g.beginPath();for(let k=0;k<=12;k++)g.lineTo(x+a*Math.sin(k*.5+i),y+o+l*k/12);g.stroke()}}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.repeat.set(1/14,1/70);return t})();
-const strips=[strip(.30,.004,'#7fc4c4',0,0,{map:flowT,emissiveMap:flowT,emissive:'#3fa3b4',emissiveIntensity:.8,roughness:.7}),strip(.105,.016,'#3f9ab0',.013,4,{roughness:.8,emissive:'#125a78'}),strip(.022,.024,'#bfe3df',.009,5,{roughness:.6,emissive:'#3a8296'})];
+const strips=[strip(.30,.004,'#3d9fae',0,0,{map:flowT,emissiveMap:flowT,emissive:'#3fa3b4',emissiveIntensity:.8,roughness:.7}),strip(.105,.016,'#3f9ab0',.013,4,{roughness:.8,emissive:'#125a78'}),strip(.022,.024,'#bfe3df',.009,5,{roughness:.6,emissive:'#3a8296'})];
+strips[1].material=new THREE.MeshLambertMaterial({color:'#2f8ea6',emissive:'#176a86',side:THREE.DoubleSide});strips[0].material=new THREE.MeshLambertMaterial({color:'#5fb3bd',map:flowT,emissiveMap:flowT,emissive:'#3fa3b4',emissiveIntensity:.7,side:THREE.DoubleSide}); // no warm sheen on the water
 const foam=[];{const cg=cut('M0,96 C10,70 40,66 58,78 C70,88 60,98 50,92 C54,84 44,78 32,84 C20,88 12,96 0,96Z',3);for(let i=0;i<22;i++){const g=new THREE.Group(),m=piece(cg,'#eef8f2',0,{emissive:'#4a8a98',emissiveIntensity:.5});m.position.x=-30;g.add(m);g.scale.setScalar(.00085*(.7+rnd()*.7));if(rnd()<.5)g.scale.x*=-1;g.userData={u:rnd(),o:(rnd()-.5)*.13,sp:.13+rnd()*.05,ph:rnd()*6};stage.add(g);foam.push(g)}}
 // ripples
 const ripples=[0,1,2].map(i=>{const m=new THREE.Mesh(new THREE.TorusGeometry(1,.05,6,60),mat('#d7efe6',{transparent:true}).clone());m.rotation.x=-Math.PI/2;m.castShadow=false;stage.add(m);return m});
@@ -228,7 +230,7 @@ const add=(par,g,m,x=0,y=0,z=0)=>{const q=new THREE.Mesh(g,m);q.position.set(x,y
  g.save();g.translate(110,120);g.scale(9.2,9.2);g.translate(-18,2);g.fill(new Path2D('M23,24 C20,22 22,17 21,13 C20,4 29,1 35,4 C38,6 38,9 38,10 L40.5,13.6 L38.6,14.4 L38.6,17 L37.4,20 L33.6,20.4 L33.5,25 L37,30 L20,31 C22,29 24,27 23,24Z'));g.fillStyle='#fff';g.fill(new Path2D('M20,12 C15,0 26,-8 38,-3 C40,-2 40,1 39,2.6 C32,0 25,2 24,11 C23,17 20,22 15,25 C18,20 20,16 20,12Z'));g.fillStyle='#666';g.fillRect(34,10.4,2.6,1.1);g.fillRect(22.6,9.4,14,.8);g.restore();
  g.fillStyle='#eee';g.font='600 54px Cinzel';for(const[ch,a]of[['R',-.62],['O',-.30],['M',.04],['A',.40]]){g.save();g.translate(256+178*Math.cos(a),256+178*Math.sin(a));g.rotate(a+Math.PI/2);g.textAlign='center';g.fillText(ch,0,18);g.restore()}
  const b=new THREE.CanvasTexture(c);const cg=new THREE.CylinderGeometry(.40,.40,.07,56),mk=(col)=>{const f=metal(col,.36,{bumpMap:b,bumpScale:9,map:(()=>{const d=cv(256,256),k=d.getContext('2d');k.filter='brightness(1.35) contrast(.9)';k.drawImage(c,0,0,256,256);const t=new THREE.CanvasTexture(d);t.colorSpace=THREE.SRGBColorSpace;return t})()});return[metal(col,.4),f,f]};
- const ag=mk('#f3eee2'),au=mk('#e9a94a');[[-6.6,0,.6,.3,ag],[-6.0,0,1.15,1.6,au],[-6.45,1,.95,2.6,ag],[-5.35,0,.55,4,ag],[-7.3,0,1.35,5,au],[4.9,0,3.9,.5,ag],[5.5,0,4.5,2.2,au],[5.25,1,4.15,1.2,ag],[4.3,0,4.75,3.4,ag],[3.6,0,-1.75,.2,ag],[4.2,0,-1.2,1.9,au]].forEach(([x,k,z,a,m])=>{const q=add(scene,cg,m,x,.036+k*.071,z);q.rotation.y=a;if(k)q.rotation.x=.05})}
+ const ag=mk('#f3eee2'),au=mk('#cfc3ab');[[-6.6,0,.6,.3,ag],[-6.0,0,1.15,1.6,au],[-6.45,1,.95,2.6,ag],[-5.35,0,.55,4,ag],[-7.3,0,1.35,5,au],[7.6,0,.75,.5,ag],[8.3,0,1.2,2.2,au],[7.95,1,.95,1.2,ag],[3.6,0,-1.75,.2,ag],[4.2,0,-1.2,1.9,au]].forEach(([x,k,z,a,m])=>{const q=add(scene,cg,m,x,.036+k*.071,z);q.rotation.y=a;if(k)q.rotation.x=.05})}
 { // gladius with scabbard-red grip details
  const G=new THREE.Group(),st=[[0,.21],[.4,.215],[1.3,.17],[2.1,.20],[2.6,.19],[3.05,0]],v=[];const V=(s,w,y)=>[s,y,w];for(let i=1;i<st.length;i++){const[a,wa]=st[i-1],[b,wb]=st[i],ha=.075,hb=i==st.length-1?.03:.075;for(const q of[1,-1]){const A=V(a,0,ha),Bb=V(b,0,hb),C1=V(a,q*wa,.02),D1=V(b,q*wb,.02);const T=q>0?[A,C1,Bb,Bb,C1,D1]:[A,Bb,C1,Bb,D1,C1];T.forEach(p=>v.push(...p))}}
  const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));bg.computeVertexNormals();add(G,bg,metal('#cfd6dd',.24,{side:THREE.DoubleSide,envMapIntensity:1.0}));

@@ -7,7 +7,7 @@
 <meta name="description" content="Filme und Serien finden und sehen, welcher Streamingdienst sie hat.">
 <meta name="theme-color" content="#0d2529">
 <meta name="referrer" content="no-referrer">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" crossorigin="use-credentials" href="manifest.webmanifest">
 <link rel="icon" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="stylesheet" href="style.css">
@@ -17,8 +17,8 @@
   <a class="brand" href="#/">Filmfinder</a>
   <form id="search" role="search">
     <select id="mode" aria-label="Suchart">
-      <option value="suche">Titel oder Person</option>
-      <option value="aehnlich">Ähnlich wie …</option>
+      <option value="suche">Suche</option>
+      <option value="aehnlich">Ähnlich wie</option>
     </select>
     <input id="q" type="search" autocomplete="off" enterkeyhint="search" aria-label="Suchbegriff" placeholder="Film, Serie oder Schauspieler">
   </form>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Filmfinder</title>
+<meta name="description" content="Filme und Serien finden und sehen, welcher Streamingdienst sie hat.">
+<meta name="theme-color" content="#0d2529">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/">Filmfinder</a>
+  <form id="search" role="search">
+    <select id="mode" aria-label="Suchart">
+      <option value="suche">Titel oder Person</option>
+      <option value="aehnlich">Ähnlich wie …</option>
+    </select>
+    <input id="q" type="search" autocomplete="off" enterkeyhint="search" aria-label="Suchbegriff" placeholder="Film, Serie oder Schauspieler">
+  </form>
+  <nav aria-label="Hauptmenü">
+    <a href="#/">Entdecken</a>
+    <a href="#/liste">Markiert</a>
+    <a href="#/einstellungen">Einstellungen</a>
+  </nav>
+</header>
+<main id="main" tabindex="-1"></main>
+<footer>
+  Verfügbarkeiten von <a href="https://www.justwatch.com/" target="_blank" rel="noopener">JustWatch</a>, Filmdaten von <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>.
+  This product uses the TMDB API but is not endorsed or certified by TMDB.
+</footer>
+<dialog id="detail" aria-label="Details"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

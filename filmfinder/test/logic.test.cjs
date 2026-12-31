@@ -36,6 +36,19 @@ test('Discover-Parameter', () => {
   assert.equal(params['first_air_date.lte'], '2026-01-01');
   assert.equal(params.with_genres, '35');
 });
+test('Neu erschienen: genau 4 Wochen, digital in Deutschland, ohne Mindestbewertung', () => {
+  const o = { mood: 'weinen', genre: '', sort: 'recent', filter: 'stream', region: 'DE', providerIds: [], today: '2027-01-10' };
+  const m = L.discoverParams({ ...o, type: 'movie' }).params;
+  assert.equal(m['release_date.gte'], '2026-12-13');
+  assert.equal(m['release_date.lte'], '2027-01-10');
+  assert.equal(m.region, 'DE');
+  assert.equal(m.with_release_type, '4');
+  assert.equal(m.with_genres, '18');
+  assert.ok(!('vote_count.gte' in m) && !('vote_average.gte' in m));
+  const t = L.discoverParams({ ...o, type: 'tv' }).params;
+  assert.equal(t['first_air_date.gte'], '2026-12-13');
+  assert.ok(!('with_release_type' in t));
+});
 test('Sicherung wird geprüft', () => {
   assert.throws(() => L.parseBackup('{"x":1}'));
   const r = L.parseBackup(JSON.stringify({ app: 'filmfinder', marks: { 'movie:1': { state: 'seen', title: 'A', poster: '//evil/x' }, bad: { state: 'seen' }, 'tv:2': { state: 'x' } } }));

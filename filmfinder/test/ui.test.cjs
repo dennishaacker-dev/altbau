@@ -78,6 +78,18 @@ test('Filmfinder im Browser', async (t) => {
     await page.getByRole('button', { name: 'Fürs Herz' }).click();
     await cards.nth(19).waitFor();
   });
+  await t.test('Neu erschienen fragt den Zeitraum ab und erklärt ihn', async () => {
+    assert.equal(await page.locator('.hint').count(), 0);
+    await page.getByLabel('Sortierung').selectOption('recent');
+    await page.getByText('in Deutschland digital erschienen').waitFor();
+    await cards.nth(19).waitFor();
+    const u = calls.filter((x) => x.pathname.includes('/discover/')).at(-1).searchParams;
+    assert.equal(u.get('with_release_type'), '4');
+    assert.equal(u.get('with_watch_providers'), '8|1796');
+    await shot('neu');
+    await page.getByLabel('Sortierung').selectOption('popular');
+    await cards.nth(19).waitFor();
+  });
   await t.test('Markieren blendet aus, auch nach Neuladen, und lässt sich zurücknehmen', async () => {
     await page.getByRole('button', { name: 'Gesehen: Testfilm 2', exact: true }).click();
     await page.getByRole('button', { name: 'Kein Interesse: Testfilm 4', exact: true }).click();

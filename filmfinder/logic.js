@@ -119,6 +119,18 @@
     } else if (genre) p.with_genres = String(genre);
     if (sort === 'rating') { p.sort_by = 'vote_average.desc'; p['vote_count.gte'] = '300'; }
     if (sort === 'new') { p.sort_by = `${date}.desc`; p[`${date}.lte`] = today; p['vote_count.gte'] = '10'; }
+    if (sort === 'recent') {
+      // TMDB kennt kein Datum „bei Dienst X hinzugefügt“, nur das Erscheinungsdatum.
+      // Filme: digitale Veröffentlichung (Typ 4) im Land. Serien: erste Ausstrahlung.
+      const from = new Date(Date.parse(today) - 28 * 864e5).toISOString().slice(0, 10);
+      const field = type === 'movie' ? 'release_date' : 'first_air_date';
+      p[`${field}.gte`] = from;
+      p[`${field}.lte`] = today;
+      if (type === 'movie') { p.region = region; p.with_release_type = '4'; }
+      // Neues hat noch kaum Bewertungen, Mindestwerte würden fast alles aussortieren.
+      delete p['vote_count.gte'];
+      delete p['vote_average.gte'];
+    }
     if (filter !== 'all') {
       p.watch_region = region;
       p.with_watch_monetization_types = 'flatrate|free|ads';

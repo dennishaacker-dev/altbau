@@ -252,7 +252,7 @@
         }
       }
     }
-    main.replaceChildren(
+    main.replaceChildren(...[
       h('h1', {}, 'Worauf hast du Lust?'),
       h('div', { class: 'moods', role: 'group', 'aria-label': 'Stimmung' }, L.MOODS.map((m) =>
         h('button', { 'aria-pressed': String(browse.mood === m.id), onclick: () => set({ mood: browse.mood === m.id ? '' : m.id, genre: '' }) }, m.name))),
@@ -260,8 +260,11 @@
         seg('Art', [['movie', 'Filme'], ['tv', 'Serien']], browse.type, (type) => set({ type, genre: L.GENRES[type][browse.genre] ? browse.genre : '' })),
         select('Genre', [['', 'Alle Genres'], ...Object.entries(L.GENRES[browse.type]).sort((a, b) => a[1].localeCompare(b[1], 'de'))], browse.genre, (genre) => set({ genre, mood: '' })),
         filterSelect(viewDiscover),
-        select('Sortierung', [['popular', 'Beliebt'], ['rating', 'Am besten bewertet'], ['new', 'Neueste']], browse.sort, (sort) => set({ sort }))),
-      results(source(), { filter: currentFilter, empty: 'Keine weiteren Titel für diese Auswahl.' }));
+        select('Sortierung', [['popular', 'Beliebt'], ['rating', 'Am besten bewertet'], ['recent', 'Neu erschienen (4 Wochen)'], ['new', 'Erscheinungsdatum']], browse.sort, (sort) => set({ sort }))),
+      browse.sort === 'recent' && h('p', { class: 'hint' }, browse.type === 'movie'
+        ? 'Filme, die in den letzten 4 Wochen in Deutschland digital erschienen sind. Ältere Filme, die ein Dienst neu aufgenommen hat, sind nicht dabei.'
+        : 'Serien, die in den letzten 4 Wochen gestartet sind. Neue Staffeln älterer Serien sind nicht dabei.'),
+      results(source(), { filter: currentFilter, empty: browse.sort === 'recent' ? 'Nichts Neues aus den letzten 4 Wochen für diese Auswahl.' : 'Keine weiteren Titel für diese Auswahl.' })].filter(Boolean));
   }
 
   function personCard(p) {

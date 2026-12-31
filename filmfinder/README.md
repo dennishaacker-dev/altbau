@@ -5,6 +5,7 @@ Web-App (Deutsch) zum Finden von Filmen und Serien mit Anzeige, welcher Streamin
 - Suche nach Titel oder Person
 - „Ähnlich wie …“ zu einem beliebigen Titel
 - Entdecken nach Stimmung oder Genre
+- „Neu erschienen“: in den letzten 4 Wochen digital erschienene Filme oder gestartete Serien (TMDB liefert kein Datum, seit wann ein Titel bei einem Dienst ist)
 - Filter auf die eigenen Dienste
 - „Gesehen“ und „Kein Interesse“: markierte Titel werden nicht mehr vorgeschlagen. Bei der direkten Titelsuche erscheinen sie abgedunkelt.
 

@@ -56,7 +56,8 @@ export class Sound {
       case 'exit': [220, 277, 330, 440].forEach((h, i) => this.tone(h, h, 0.1, 1.4, 'triangle', i * 0.15)); break;
       case 'shoot': this.burst(1500 * r, 0.5, 0.8, 0.16, 'lowpass', 240); this.tone(190, 48, 0.5, 0.13, 'square'); this.burst(3200, 1, 0.1, 0.5, 'bandpass', 700); break;
       case 'gshoot': this.burst(2200 * r, 0.6, 0.55, 0.14, 'lowpass', 300); this.tone(260, 70, 0.3, 0.1, 'square'); break;
-      case 'gaim': this.tone(1500, 2400, 0.045, 0.5, 'sine'); break;
+      case 'gaim': this.tone(700, 1500, 0.05, 0.6, 'sine'); break;
+      case 'lock': for (const d of [0, 0.1, 0.2]) this.tone(2300, 2300, 0.06, 0.05, 'square', d); break;
       case 'reload': this.burst(2600, 4, 0.16, 0.05); setTimeout(() => this.burst(1700, 5, 0.22, 0.06), 620); setTimeout(() => this.burst(2900, 5, 0.25, 0.05), 1100); break;
       case 'dry': this.burst(3400, 6, 0.14, 0.03); break;
       case 'swing': this.burst(700, 1.1, 0.16, 0.15, 'bandpass', 1700); break;

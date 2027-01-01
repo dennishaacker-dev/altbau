@@ -146,7 +146,17 @@ function draw(dt: number) {
     let len = 0.5;
     while (len < 13 && game.clear(sx, sy, sx + ca * (len + 0.25), sy + sa * (len + 0.25)) && (sx + ca * len - p.x) * g.face < 0) len += 0.25;
     const k = g.charge, a = g.face > 0 ? g.aimA : Math.PI - g.aimA;
-    lines.push([sx + ca * len / 2, sy + sa * len / 2, a, len, 0.014 + k * 0.016, 0.5 + k * 1.6, 0.04, 0.03]);
+    // Erst ein dünner, flackernder Strich, dann immer kräftiger; kurz vor dem Schuss weißglühend und pulsierend
+    const mx = sx + ca * len / 2, my = sy + sa * len / 2, tx = sx + ca * len, ty = sy + sa * len, q = k * k;
+    if (g.hot) {
+      const b = 0.75 + 0.25 * Math.sin(time * 75);
+      lines.push([mx, my, a, len, 0.1, 0.7 * b, 0.04 * b, 0.02 * b], [mx, my, a, len, 0.036, 4.5 * b, 1.5 * b, 0.9 * b]);
+      lines.push([sx, sy, 0, 0.17, 0.17, 4.5 * b, 1.2 * b, 0.7 * b], [tx, ty, 0, 0.13, 0.13, 4.5 * b, 1.2 * b, 0.7 * b]);
+    } else {
+      const b = k < 0.3 ? 0.7 + 0.3 * Math.sin(time * 40) : 1;
+      lines.push([mx, my, a, len, 0.012 + q * 0.03, (0.35 + q * 4) * b, 0.03 + q * 0.16, 0.02 + q * 0.08]);
+      lines.push([sx, sy, 0, 0.05 + k * 0.1, 0.05 + k * 0.1, 1 + k * 4, 0.1, 0.06], [tx, ty, 0, 0.05 + k * 0.05, 0.05 + k * 0.05, 1 + k * 4, 0.1, 0.06]);
+    }
   }
   fx.lines(lines);
   world.update(game, dt, time, look.x);

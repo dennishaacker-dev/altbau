@@ -34,6 +34,7 @@ npm run build    # alles in einer einzigen dist/index.html
 ## Wachen
 
 - **Schütze:** entdeckt auf Sicht oder durch Lärm, zielt sichtbar mit roter Linie, schießt dann zweimal. Rollen oder hinter Kisten ducken.
+  Der Ziellaser kündigt jeden Schuss an: Er wird kräftiger und glüht in den letzten 0,3 s weiß, dann steht auch die Schussrichtung fest.
   Nach einem Feuerstoß drückt er sich an die nächste Wand, lehnt sich zweimal zum Schießen heraus und wechselt dann die Stellung. Aus der Nähe treibt man ihn hinaus.
 - **Schildträger:** blockt von vorn alles außer dem schweren Hieb. Nach seinem Stoß ist er kurz offen, von hinten immer verwundbar.
 - **Deckung an Wänden** (`L.walls`): An jeder Stelle davor kann man sich andrücken. Dort gehen Streifen vorbei und Kugeln daneben. Schießen lehnt einen kurz heraus, vorbeilaufende Wachen lassen sich von jeder Seite ausschalten. Wer gesehen hat, wohin man verschwindet, kommt nachsehen.

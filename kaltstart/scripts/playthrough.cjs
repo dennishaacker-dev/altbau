@@ -47,7 +47,7 @@ const { chromium } = require('playwright'), path = require('path');
         if (foe) {
           if (gap > 1.2 && (foe.hidden || q.face !== dir)) pad.axes[0] = dir;
           else if (gap < 1.4) { pad.axes[0] = q.face !== dir ? dir : 0; B(3, i % 10 < 3); }
-          else if (foe.charge > 0.75 && q.state === 'ground') { pad.axes[0] = dir; B(1, true); }
+          else if (foe.hot && q.state === 'ground') { pad.axes[0] = dir; B(1, true); }
           else { pad.axes[0] = 0; B(7, i % 9 < 2); }
         }
         if (hold > 0) { if (--hold === 0) B(0, false); } else if (gap > 1.5 && pad.axes[0] && q.state !== 'air' && Math.abs(q.vx) < 0.1 && i % 12 === 0) { B(0, true); hold = 9; }

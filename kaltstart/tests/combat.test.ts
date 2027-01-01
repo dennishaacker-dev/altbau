@@ -146,3 +146,22 @@ describe('Wände im Level', () => {
     at(g, 31); g.step(idle()); expect(g.prompt).toBeNull();
   });
 });
+
+describe('Ziellaser', () => {
+  // 0,15 bis 0,3 s: von flinker bis gemütlicher Reaktion auf das Aufglühen
+  for (const react of [0.15, 0.22, 0.3]) for (const gap of [3.5, 5.5]) it(`kündigt beide Schüsse an: Rollen nach ${react} s aus ${gap} m rettet`, () => {
+    const g = new Game(); at(g, 43); g.guards[1].die(1); const w = post(g, 0, 43 + gap, -1); w.mode = 'fight';
+    let hot = 0, last = false, due = -1; const shots: number[] = [];
+    run(g, 4, (i, n) => {
+      if (w.hot && !last) { hot++; due = n + Math.round(react * 120); }
+      last = w.hot; if (n === due) { i.rollPressed = true; i.x = hot === 1 ? -1 : 1; }
+    }, () => { if (g.player.events.includes('gshoot')) shots.push(g.time); return shots.length === 2 && g.time - shots[1] > 0.6; });
+    expect(hot).toBe(2); expect(shots.length).toBe(2); expect(g.player.hp).toBe(3);
+  });
+  it('wird vor dem Schuss stetig stärker und legt die Richtung rechtzeitig fest', () => {
+    const g = new Game(); at(g, 43); const w = post(g, 0, 48.5, -1); w.mode = 'fight';
+    run(g, 3, () => {}, () => w.aiming); let prev = -1, t0 = 0;
+    run(g, 2, () => {}, () => { if (!w.aiming || w.shotT < 0.1) return true; expect(w.charge).toBeGreaterThan(prev); prev = w.charge; if (w.locked && !t0) t0 = g.time; return false; });
+    expect(prev).toBeGreaterThan(0.95); expect(g.time - t0).toBeGreaterThan(0.25);
+  });
+});

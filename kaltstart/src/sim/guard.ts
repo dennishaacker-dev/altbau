@@ -10,14 +10,15 @@ export interface GuardWorld {
   shoot(g: Guard, angle: number): void;
   strike(g: Guard, reach: number): void;
   shout(g: Guard): void;
-  emit(e: 'huh' | 'alert' | 'gaim' | 'swing' | 'cover'): void;
+  emit(e: 'huh' | 'alert' | 'gaim' | 'swing' | 'cover' | 'lock'): void;
 }
 export interface GuardSpec { kind: 'gun' | 'shield'; a: number; b: number; lo: number; hi: number; y: number }
 
 export const G = {
   sight: 10, sightLow: 5, hp: { gun: 4, shield: 5 },
   walk: 1.25, seek: 1.9, fight: 2.5,
-  aim: 0.58, burst: 2, lost: 2.4,
+  /** Zielen bis zum ersten Schuss, Abstand zum nächsten, und wie lange vor dem Schuss die Richtung feststeht */
+  aim: 0.95, again: 0.75, lock: 0.3, burst: 2, lost: 2.4,
   /** Deckung: Lauftempo, Pause im Versteck, Feuerstöße bis zum Stellungswechsel, Sperrzeit danach */
   dive: 3.6, rest: 1.25, rounds: 2, coverCd: 5,
 };
@@ -148,7 +149,7 @@ export class Guard implements Actor {
     // Kurz nach dem Sichtverlust ahnt die Wache noch, wohin man verschwunden ist
     if (this.lost < 0.5) this.lastX = p.x;
     this.lowT = p.low ? this.lowT + dt : 0;
-    if (!this.aiming || this.aimT < 0.4) this.face = sign(this.lastX - this.x);
+    if (!this.locked) this.face = sign(this.lastX - this.x);
 
     if (this.state === 'cover') {
       // Wer zu nahe kommt, treibt die Wache von der Wand
@@ -204,17 +205,26 @@ export class Guard implements Actor {
   private takeAim(dt: number, w: GuardWorld) {
     const p = w.player;
     // Zielt erst mit, legt sich dann fest: das Zeitfenster zum Ausweichen
-    if (this.aimT < 0.4) {
+    if (!this.locked) {
       const aimY = p.low && this.lowT < 1.3 ? 1.3 : p.h * 0.72;
       this.aimA = Math.atan2(p.y + aimY - (this.y + 1.38), Math.max(0.5, Math.abs(this.lastX - this.x)));
     }
+    const due = G.aim + this.shots * G.again, before = this.aimT < due - G.lock;
     this.aimT += dt;
-    if (this.aimT >= G.aim + this.shots * 0.2) {
+    if (before && this.aimT >= due - G.lock) w.emit('lock');
+    if (this.aimT >= due) {
       w.shoot(this, this.aimA); this.shotT = 0; this.shots++;
       if (this.shots >= G.burst) { this.aiming = false; this.aimT = 0; this.cd = 1.15; }
     }
   }
 
   /** Für die Ziellinie: 0 bis 1 kurz vor dem Schuss */
-  get charge() { return this.aiming ? Math.min(1, this.aimT / G.aim) : 0; }
+  get charge() {
+    if (!this.aiming) return 0;
+    return Math.min(1, this.shots ? 0.3 + 0.7 * (this.aimT - G.aim - (this.shots - 1) * G.again) / G.again : this.aimT / G.aim);
+  }
+  /** Richtung steht fest: ab jetzt lohnt es sich auszuweichen */
+  get locked() { return this.aiming && this.aimT >= G.aim - G.lock; }
+  /** Letzter Moment vor jedem Schuss */
+  get hot() { return this.aiming && this.aimT >= G.aim + this.shots * G.again - G.lock; }
 }

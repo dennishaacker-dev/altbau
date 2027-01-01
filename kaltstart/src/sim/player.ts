@@ -108,8 +108,10 @@ export class Player implements Actor {
   get aiming() { return this.drawnT > 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'land' || (this.state === 'cover' && this.outT > 0)); }
   /** In der Nische: unsichtbar für Streifen und für Kugeln nicht zu treffen */
   get hidden() { return this.state === 'cover' && this.outT <= 0 && this.t > 0.12; }
-  /** Nische in Reichweite */
-  get niche() { return L.niches.find(n => Math.abs(n.x - this.x) < 0.7 && Math.abs(n.y - this.y) < 0.1); }
+  /** Von einer Wache besetzte Nischen */
+  taken: number[] = [];
+  /** Freie Nische in Reichweite */
+  get niche() { return L.niches.find(n => !this.taken.includes(n.x) && Math.abs(n.x - this.x) < 0.7 && Math.abs(n.y - this.y) < 0.1); }
   /** Unverwundbar in der Mitte der Rolle */
   get evading() { return (this.state === 'roll' && this.t > 0.03 && this.t < 0.44) || this.state === 'gone'; }
   get h() { return this.low || this.state === 'roll' ? T.hLow : T.h; }

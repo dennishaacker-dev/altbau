@@ -52,6 +52,7 @@ export class Game implements GuardWorld {
     }
     this.fade = Math.max(0, this.fade - DT * 2.2);
 
+    p.taken = this.guards.filter(g => g.alive && g.state === 'cover' && g.spot).map(g => g.spot!.x);
     if (p.state === 'cover' && i.shootPressed && p.outT <= 0) {
       // Aus der Nische heraus zur nächsten erreichbaren Wache drehen
       const near = this.guards.filter(g => g.alive && Math.abs(g.x - p.x) < 13 && this.clear(p.x, p.y + 1.4, g.x, g.y + 1.15)).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
@@ -153,7 +154,7 @@ export class Game implements GuardWorld {
       const dir = b.vx > 0 ? 1 : -1;
       if (!this.clear(ox, oy, b.x, b.y)) { this.sparks.push({ k: 'wall', x: ox, y: oy, dir }); return false; }
       if (b.mine) {
-        const g = this.guards.find(g => g.alive && Math.abs(g.x - b.x) < 0.36 && b.y > g.y && b.y < g.y + 1.85);
+        const g = this.guards.find(g => g.alive && !g.hidden && Math.abs(g.x - b.x) < 0.36 && b.y > g.y && b.y < g.y + 1.85);
         if (g) { this.resolve(g, g.hit(1, dir, 'bullet', this), b.x, b.y, dir); return false; }
       } else if (p.alive && !p.evading && !p.hidden && Math.abs(p.x - b.x) < 0.32 && b.y > p.y && b.y < p.y + p.h) {
         p.hurt(1, dir); this.sparks.push({ k: 'flesh', x: b.x, y: b.y, dir }); return false;

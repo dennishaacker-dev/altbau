@@ -26,14 +26,31 @@ const { chromium } = require('playwright'), path = require('path');
     const must = (ok, s) => { note((ok ? 'OK   ' : 'FEHLER ') + s); if (!ok) throw Error(out.join('\n')); };
     // Wachzone: schießt auf Wachen vor sich, schlägt mit dem Kraftarm zu, rollt vor Schüssen weg
     const brawl = () => {
-      let hold = 0;
+      let hold = 0, punch = 0;
       for (let i = 0; i < 2600; i++) {
-        const q = P(), foe = k.game.guards.find(g => g.alive && g.x > q.x - 1 && g.x - q.x < 9 && Math.abs(g.y - q.y) < 1);
+        const q = P(), foe = k.game.guards.find(g => g.alive && g.spec.kind === 'gun' && Math.abs(g.x - q.x) < 9 && Math.abs(g.y - q.y) < 1);
         for (const n of [1, 3, 7]) B(n, false);
         pad.axes[0] = 1;
-        if (foe && foe.shield) { const d = foe.x - q.x; pad.axes[0] = d < 1.3 ? 0 : 1; if (d < 1.5 && i % 24 < 12) B(3, true); }
-        else if (foe) { pad.axes[0] = 0; if (foe.charge > 0.75 && q.state === 'ground') { pad.axes[0] = 1; B(1, true); } else B(7, i % 9 < 2); }
-        if (hold > 0) { if (--hold === 0) B(0, false); } else if ((!foe || foe.x - q.x > 1.5) && pad.axes[0] && q.state !== 'air' && Math.abs(q.vx) < 0.1 && i % 12 === 0) { B(0, true); hold = 9; }
+        const tank = k.game.guards[2], td = tank.x - q.x;
+        if (tank.alive && q.x > 63.5 && Math.abs(td) < 8) {
+          // Schildträger stellen, egal auf welcher Seite, und mit dem schweren Hieb bearbeiten
+          const side = Math.sign(td) || 1;
+          pad.axes[0] = Math.abs(td) > 1.2 || q.face !== side ? side : 0;
+          // holt er aus: durchrollen. Sonst Taste lang genug halten, damit der schwere Hieb kommt
+          if (punch > 0) { punch--; B(3, punch > 3); }
+          else if (tank.state === 'melee' && Math.abs(td) < 2 && q.state === 'ground') { pad.axes[0] = side; B(1, i % 2 === 0); }
+          else if (Math.abs(td) < 1.5 && q.face === side && q.state === 'ground' && tank.state !== 'melee') { punch = 14; B(3, true); }
+          f(); continue;
+        }
+        // Schützen erst erledigen, auch hinter einem: sonst schießen sie einem beim Schildträger in den Rücken
+        const dir = foe ? Math.sign(foe.x - q.x) || 1 : 1, gap = foe ? Math.abs(foe.x - q.x) : 99;
+        if (foe) {
+          if (gap > 1.2 && (foe.hidden || q.face !== dir)) pad.axes[0] = dir;
+          else if (gap < 1.4) { pad.axes[0] = q.face !== dir ? dir : 0; B(3, i % 10 < 3); }
+          else if (foe.charge > 0.75 && q.state === 'ground') { pad.axes[0] = dir; B(1, true); }
+          else { pad.axes[0] = 0; B(7, i % 9 < 2); }
+        }
+        if (hold > 0) { if (--hold === 0) B(0, false); } else if (gap > 1.5 && pad.axes[0] && q.state !== 'air' && Math.abs(q.vx) < 0.1 && i % 12 === 0) { B(0, true); hold = 9; }
         f();
         if (q.x > 71 && q.y === 0) { for (const n of [0, 1, 3, 7]) B(n, false); pad.axes[0] = 0; f(10); if (Math.abs(P().x - 71.5) > 0.8) go(-1, q => q.x < 72, 60); return true; }
       }
@@ -53,7 +70,10 @@ const { chromium } = require('playwright'), path = require('path');
     must(go(1, q => q.x > 24.2, 400), 'am Spind'); f(150); tap(2); f(60);
     must(k.game.finds.size === 3, 'Spind aufgerissen, alles gefunden');
     must(go(1, q => q.x > 38.6 && q.y === 0, 500), 'Wachzone');
-    must(brawl(), 'Wachzone durchquert, Aufzug erreicht'); f(20); tap(2); must(k.ui.screen === 'end', 'Raum abgeschlossen');
+    must(brawl(), 'Wachzone durchquert, Aufzug erreicht');
+    // Verfolger können einen wegschubsen: mehrmals versuchen
+    for (let n = 0; n < 40 && k.ui.screen !== 'end'; n++) { const d = 71.5 - P().x; pad.axes[0] = Math.abs(d) > 0.6 ? Math.sign(d) : 0; f(4); tap(2); }
+    pad.axes[0] = 0; must(k.ui.screen === 'end', 'Raum abgeschlossen');
     tap(0); must(k.ui.screen === null && k.game.finds.size === 0, 'Neustart');
     return out;
   }).catch(e => { bad++; return [e.message]; });

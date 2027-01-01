@@ -1,4 +1,5 @@
 import type { Actor, Move, State } from './actor';
+import { L } from './level';
 import type { Player } from './player';
 
 export type Mode = 'patrol' | 'suspect' | 'fight';
@@ -9,7 +10,7 @@ export interface GuardWorld {
   shoot(g: Guard, angle: number): void;
   strike(g: Guard, reach: number): void;
   shout(g: Guard): void;
-  emit(e: 'huh' | 'alert' | 'gaim' | 'swing'): void;
+  emit(e: 'huh' | 'alert' | 'gaim' | 'swing' | 'cover'): void;
 }
 export interface GuardSpec { kind: 'gun' | 'shield'; a: number; b: number; lo: number; hi: number; y: number }
 
@@ -17,6 +18,8 @@ export const G = {
   sight: 10, sightLow: 5, hp: { gun: 4, shield: 5 },
   walk: 1.25, seek: 1.9, fight: 2.5,
   aim: 0.58, burst: 2, lost: 2.4,
+  /** Deckung: Lauftempo, Pause im Versteck, Feuerstöße bis zum Stellungswechsel, Sperrzeit danach */
+  dive: 3.6, rest: 1.25, rounds: 2, coverCd: 5,
 };
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
@@ -29,6 +32,9 @@ export class Guard implements Actor {
   /** 0 = ahnungslos, 1 = entdeckt */
   see = 0;
   lastX = 0;
+  /** Nische, die diese Wache ansteuert oder besetzt */
+  spot: { x: number; y: number } | null = null;
+  private rest = 0; private rounds = 0; private coverCd = 0;
   private wait = 0; private cd = 0; private aimT = 0; private shots = 0; private lost = 0; private struck = false; private goal = 0; private lowT = 0;
 
   constructor(readonly spec: GuardSpec) { this.reset(); }
@@ -38,10 +44,13 @@ export class Guard implements Actor {
     this.x = this.prevX = (s.a + s.b) / 2; this.y = this.prevY = s.y; this.vx = 0;
     this.face = 1; this.goal = s.b; this.state = 'ground'; this.t = 0;
     this.hp = G.hp[s.kind]; this.shield = s.kind === 'shield'; this.mode = 'patrol';
+    this.spot = null; this.z = this.rest = this.coverCd = 0;
     this.see = this.cd = this.aimT = this.lost = this.wait = 0; this.aiming = false; this.hitT = this.shotT = 99;
   }
 
   get alive() { return this.state !== 'dead'; }
+  /** Tief in der Nische: Kugeln gehen vorbei */
+  get hidden() { return this.state === 'cover' && !this.aiming && this.t > 0.15; }
   get shieldUp() { return this.shield && this.state !== 'hurt' && !(this.state === 'melee' && this.t > 0.34); }
   private set(s: State) { this.state = s; this.t = 0; }
 
@@ -64,8 +73,8 @@ export class Guard implements Actor {
     this.rage(w, dir);
     return 'hurt';
   }
-  die(dir: 1 | -1) { this.vx = dir * 1.5; this.aiming = false; this.face = dir === 1 ? -1 : 1; this.set('dead'); }
-  private stagger(dir: number, v: number) { this.vx = dir * v; this.aiming = false; this.aimT = 0; this.cd = 0.5; this.set('hurt'); }
+  die(dir: 1 | -1) { this.vx = dir * 1.5; this.aiming = false; this.spot = null; this.face = dir === 1 ? -1 : 1; this.set('dead'); }
+  private stagger(dir: number, v: number) { this.vx = dir * v; this.aiming = false; this.spot = null; this.aimT = 0; this.cd = 0.5; this.set('hurt'); }
   private rage(w: GuardWorld, dir: number) {
     this.lastX = this.x - dir * 3; this.see = 1; this.lost = 0;
     if (this.mode !== 'fight') { this.mode = 'fight'; w.emit('alert'); w.shout(this); }
@@ -78,7 +87,9 @@ export class Guard implements Actor {
 
   step(dt: number, w: GuardWorld) {
     this.prevX = this.x; this.prevY = this.y;
-    this.t += dt; this.hitT += dt; this.shotT += dt; this.cd -= dt;
+    this.t += dt; this.hitT += dt; this.shotT += dt; this.cd -= dt; this.coverCd -= dt;
+    const back = this.state !== 'cover' ? 0 : this.aiming ? -0.5 : -1.1;
+    this.z += Math.max(-7 * dt, Math.min(7 * dt, back - this.z));
     const p = w.player, dx = p.x - this.x, dist = Math.abs(dx), dy = p.y - this.y, s = this.spec;
 
     if (this.state === 'dead' || this.state === 'hurt') {
@@ -97,6 +108,7 @@ export class Guard implements Actor {
       this.see = Math.max(0, Math.min(1, this.see));
       if (this.see >= 1 && !fight) { this.mode = 'fight'; this.lastX = p.x; this.lost = 0; this.cd = 0.35; w.emit('alert'); w.shout(this); }
 
+      if (this.state === 'cover' && this.mode !== 'fight') { this.spot = null; this.set('ground'); }
       if (this.state === 'melee') {
         this.go(0, 0, dt);
         const at = this.move === 'bash' ? 0.42 : 0.34;
@@ -130,14 +142,23 @@ export class Guard implements Actor {
 
   private fight(dt: number, w: GuardWorld, inView: boolean, dist: number, dy: number) {
     const p = w.player;
-    if (!p.alive) { this.aiming = false; this.go(0, 0, dt); return; }
+    if (!p.alive) { this.leave(); this.aiming = false; this.go(0, 0, dt); return; }
     if (inView) { this.lastX = p.x; this.lost = 0; } else this.lost += dt;
-    if (this.lost > G.lost) { this.mode = 'suspect'; this.lost = 0; this.see = 0.5; this.aiming = false; this.aimT = 0; return; }
+    if (this.lost > G.lost) { this.mode = 'suspect'; this.lost = 0; this.see = 0.5; this.leave(); this.aiming = false; this.aimT = 0; return; }
     // Kurz nach dem Sichtverlust ahnt die Wache noch, wohin man verschwunden ist
     if (this.lost < 0.5) this.lastX = p.x;
     this.lowT = p.low ? this.lowT + dt : 0;
     if (!this.aiming || this.aimT < 0.4) this.face = sign(this.lastX - this.x);
 
+    if (this.state === 'cover') {
+      // Wer zu nahe kommt, treibt die Wache aus der Nische
+      if (dist < 1.6 && Math.abs(dy) < 0.8) { this.leave(); this.aiming = false; this.aimT = 0; this.cd = 0.3; return; }
+      this.go(0, 0, dt);
+      if (this.aiming) { this.takeAim(dt, w); if (!this.aiming) { this.rest = G.rest + Math.random() * 0.6; if (--this.rounds <= 0) this.leave(); } return; }
+      this.rest -= dt;
+      if (this.rest <= 0 && inView) { this.aiming = true; this.aimT = 0; this.shots = 0; w.emit('gaim'); }
+      return;
+    }
     if (this.cd <= 0 && dist < 1.35 && Math.abs(dy) < 0.8) {
       this.aiming = false; this.aimT = 0; this.struck = false;
       this.move = this.shield ? 'bash' : 'baton'; this.moveTime = this.shield ? 1.1 : 0.78;
@@ -147,22 +168,50 @@ export class Guard implements Actor {
 
     if (this.aiming) {
       this.go(0, 0, dt);
-      // Zielt erst mit, legt sich dann fest: das Zeitfenster zum Ausweichen
-      if (this.aimT < 0.4) {
-        const aimY = p.low && this.lowT < 1.3 ? 1.3 : p.h * 0.72;
-        this.aimA = Math.atan2(p.y + aimY - (this.y + 1.38), Math.max(0.5, Math.abs(this.lastX - this.x)));
-      }
-      this.aimT += dt;
-      if (this.aimT >= G.aim + this.shots * 0.2) {
-        w.shoot(this, this.aimA); this.shotT = 0; this.shots++;
-        if (this.shots >= G.burst) { this.aiming = false; this.aimT = 0; this.cd = 1.15; }
-      }
+      this.takeAim(dt, w);
+      if (!this.aiming) this.seekCover(p);
       return;
+    }
+    if (this.spot) {
+      const to = this.spot.x - this.x;
+      // Weg abgeschnitten oder Nische vom Spieler besetzt: weiterkämpfen
+      if (!this.free(this.spot, p)) this.spot = null;
+      else if (Math.abs(to) < 0.12) { this.vx = 0; this.rest = 0.7; this.rounds = G.rounds; this.set('cover'); w.emit('cover'); return; }
+      else { this.face = sign(to); this.go(to, G.dive, dt); return; }
     }
     if (this.cd <= 0 && inView) { this.aiming = true; this.aimT = 0; this.shots = 0; w.emit('gaim'); return; }
     const d = Math.abs(this.lastX - this.x), dir = d > 6.5 ? 1 : d < 3.2 ? -1 : 0;
     this.go(dir * sign(this.lastX - this.x), dir < 0 ? 1.7 : G.fight, dt);
   }
+  private free(n: { x: number; y: number }, p: Player) {
+    const side = this.x - p.x;
+    return !(p.state === 'cover' && Math.abs(p.x - n.x) < 0.9) && (n.x - p.x) * side > 0 && Math.abs(n.x - p.x) > 2;
+  }
+  /** Sucht eine erreichbare Nische, die nicht hinter dem Spieler liegt */
+  private seekCover(p: Player) {
+    if (this.spec.kind !== 'gun' || this.coverCd > 0) return;
+    const s = this.spec;
+    this.spot = L.niches.find(n => n.y === s.y && n.x > s.lo && n.x < s.hi && Math.abs(n.x - this.x) < 5.5 && this.free(n, p)) ?? null;
+  }
+  private leave() {
+    this.spot = null;
+    if (this.state !== 'cover') return;
+    this.coverCd = G.coverCd; this.cd = 0.5; this.set('ground');
+  }
+  private takeAim(dt: number, w: GuardWorld) {
+    const p = w.player;
+    // Zielt erst mit, legt sich dann fest: das Zeitfenster zum Ausweichen
+    if (this.aimT < 0.4) {
+      const aimY = p.low && this.lowT < 1.3 ? 1.3 : p.h * 0.72;
+      this.aimA = Math.atan2(p.y + aimY - (this.y + 1.38), Math.max(0.5, Math.abs(this.lastX - this.x)));
+    }
+    this.aimT += dt;
+    if (this.aimT >= G.aim + this.shots * 0.2) {
+      w.shoot(this, this.aimA); this.shotT = 0; this.shots++;
+      if (this.shots >= G.burst) { this.aiming = false; this.aimT = 0; this.cd = 1.15; }
+    }
+  }
+
   /** Für die Ziellinie: 0 bis 1 kurz vor dem Schuss */
   get charge() { return this.aiming ? Math.min(1, this.aimT / G.aim) : 0; }
 }

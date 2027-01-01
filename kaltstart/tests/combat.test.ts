@@ -101,3 +101,31 @@ describe('Deckung im Hauseingang', () => {
     expect(run(g, 10, () => {}, () => g.spotted > 0)).toBe(true);
   });
 });
+
+describe('Wachen in Deckung', () => {
+  const N = L.niches[1];
+  const duel = () => { const g = new Game(); at(g, 43); g.player.hurt = () => false; const w = post(g, 0, 48.5, -1); return { g, w }; };
+  it('Schütze rennt nach dem Feuerstoß in die Nische, lehnt sich heraus und schießt', () => {
+    const { g, w } = duel();
+    expect(run(g, 12, () => {}, () => w.hidden)).toBe(true); expect(w.x).toBeCloseTo(N.x, 0);
+    expect(run(g, 4, () => {}, () => w.aiming && w.state === 'cover')).toBe(true);
+    expect(run(g, 2, () => {}, () => w.hidden)).toBe(true);
+    expect(run(g, 10, () => {}, () => w.state === 'ground')).toBe(true); // wechselt irgendwann die Stellung
+  });
+  it('Kugeln treffen nur, wenn er sich herauslehnt', () => {
+    const { g, w } = duel(); run(g, 12, () => {}, () => w.hidden);
+    const hp = w.hp, shot = () => g.bullets.push({ x: w.x - 1, y: 1.2, vx: 27, vy: 0, mine: true, life: 1 });
+    shot(); run(g, 0.1, () => {}); expect(w.hp).toBe(hp);
+    run(g, 4, () => {}, () => w.aiming); shot(); run(g, 0.1, () => {}); expect(w.hp).toBe(hp - 1);
+  });
+  it('aus der Nähe kommt er heraus, und die besetzte Nische ist für den Spieler gesperrt', () => {
+    const { g, w } = duel(); run(g, 12, () => {}, () => w.hidden); g.step(idle());
+    expect(g.player.taken).toContain(N.x);
+    at(g, N.x - 1.2); run(g, 0.2, () => {}); expect(w.state).not.toBe('cover');
+  });
+  it('versteckt sich der Spieler lange genug, geht der Schütze suchen', () => {
+    const { g, w } = duel(); run(g, 12, () => {}, () => w.hidden);
+    at(g, L.niches[0].x); run(g, 0.3, i => { i.y = 1; }); expect(g.player.state).toBe('cover');
+    expect(run(g, 6, () => {}, () => w.mode === 'suspect' && w.state === 'ground')).toBe(true);
+  });
+});

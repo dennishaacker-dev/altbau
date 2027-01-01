@@ -2,13 +2,13 @@
 const { chromium } = require('playwright'), path = require('path');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const p = await b.newPage({ viewport: { width: 1300, height: 1880 } });
+  const p = await b.newPage({ viewport: { width: 1300, height: 2190 } });
   p.on('pageerror', e => console.log('PAGEERROR', e.message));
   await p.goto('file://' + path.resolve(__dirname, '../dist/index.html'));
   await p.evaluate(async () => {
     const k = __ks; k.manual(true); k.frame(0.03); k.ui.screen = null;
     const g = k.game, pl = g.player, h = k.hero, S = 128, CW = 62, CH = 78, Z = 2;
-    const c = document.createElement('canvas'); c.width = CW * 10 * Z; c.height = CH * 12 * Z; c.style.cssText = 'position:fixed;inset:0;z-index:99;background:#39424a';
+    const c = document.createElement('canvas'); c.width = CW * 10 * Z; c.height = CH * 14 * Z; c.style.cssText = 'position:fixed;inset:0;z-index:99;background:#39424a';
     document.body.replaceChildren(c); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#39424a'; x.fillRect(0, 0, c.width, c.height);
     const R = h.renderer ?? window.__r; const buf = new Uint16Array(S * S * 4);
     const hf = v => { const e = (v >> 10) & 31, f = v & 1023; return e ? 2 ** (e - 15) * (1 + f / 1024) : f / 1024 * 2 ** -14; };
@@ -45,6 +45,10 @@ const { chromium } = require('playwright'), path = require('path');
     sheet(9, 0, 4, mv('kick', 0.46), 0.1); g.cyber.installed = new Set(['arm']); sheet(9, 4, 6, mv('heavy', 0.66), 0.1);
     g.cyber.installed = new Set(); sheet(10, 0, 4, mv('takedown', 0.8), 0.16); pl.set('hurt'); for (let i = 0; i < 4; i++) tick(); shot(4, 10);
     sheet(10, 5, 5, t => { pl.state = 'dead'; pl.t = t; }, 0.15);
+    put('ground', 0); pl.low = true; for (let i = 0; i < 14; i++) tick(); shot(0, 12); pl.tight = true; for (let i = 0; i < 14; i++) tick(); shot(1, 12); pl.tight = false;
+    pl.drawnT = 1; for (let i = 0; i < 14; i++) tick(); shot(2, 12); pl.drawnT = 0; pl.low = false; pl.vx = 0; for (let i = 0; i < 20; i++) tick();
+    pl.low = true; for (let i = 0; i < 6; i++) { tick(); shot(3 + i, 12); }
+    pl.vx = 1.9; for (let i = 0; i < 24; i++) { pl.travel += 1.9 / 24; pl.x += 1.9 / 24; tick(); if (i >= 14) shot(i - 14, 13); } pl.low = false;
     k.squad.forEach((c, n) => { const w = g.guards[n * 2] ?? g.guards[1]; if (n > 1) return; const cc = n ? k.squad[2] : k.squad[0]; Object.assign(w, { x: -1.6, y: 0, vx: 0, face: 1, state: 'ground', aiming: false });
       const gt = m => { for (let i = 0; i < m; i++) { t += 1 / 24; cc.update(w, null, 1 / 24 + 1e-5, t, R, w.x, w.y, w.shield, w.x); } };
       const gs = (col) => { const old = h.rt; h.rt = cc.rt; shot(col, 11); h.rt = old; }; const o = n * 5;

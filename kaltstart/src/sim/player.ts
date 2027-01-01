@@ -55,6 +55,9 @@ export class Player implements Actor {
   state: State = 'ground';
   t = 0;            // Zeit im aktuellen Zustand
   low = false;      // geduckt
+  sneak = false;    // Ducken ist eingeschaltet (Umschalter)
+  tight = false;
+  private downHeld = false;
   travel = 0;       // zurückgelegte Strecke, treibt den Laufzyklus
   servoT = 99;      // Zeit seit letztem Servosprung
   ledge = { x: 0, y: 0 };
@@ -133,7 +136,7 @@ export class Player implements Actor {
 
   private jump() {
     this.vy = T.jump;
-    this.low = false;
+    this.low = this.sneak = false;
     this.airT = 0; this.sinceJump = 0; this.buffered = 9; this.sinceGround = 9;
     this.servoTried = false;
     this.peak = this.y;
@@ -166,7 +169,7 @@ export class Player implements Actor {
 
   startForce(kind: string, time: number, face: 1 | -1) {
     this.forceKind = kind; this.forceTime = time; this.face = face;
-    this.vx = 0; this.low = false;
+    this.vx = 0; this.low = this.sneak = false;
     this.set('force');
     this.events.push('force');
   }
@@ -210,14 +213,19 @@ export class Player implements Actor {
     this.hitT += dt; this.dashT += dt; this.comboT += dt; this.wantMelee += dt; this.strike = null;
     if (i.meleePressed) this.wantMelee = 0;
     this.gun(dt, i);
+    // Einmal nach unten schaltet das Ducken um; Abstand der Schwellen verhindert Flattern am Stick
+    const down = !this.downHeld && i.y < -0.7;
+    this.downHeld = this.downHeld ? i.y < -0.35 : i.y < -0.7;
+    if (down && (this.state === 'ground' || this.state === 'roll' || this.state === 'land' || this.state === 'melee')) this.sneak = !this.sneak;
+    if (i.y > 0.7 && this.state === 'ground') this.sneak = false;
+    this.tight = this.low && !this.canStand();
     if (i.jumpPressed) this.buffered = 0;
     if (this.grounded) { this.cyber.recharge(dt); this.sinceGround = 0; } else this.sinceGround += dt;
     const ax = Math.abs(i.x) < 0.2 ? 0 : i.x;
 
     switch (this.state) {
       case 'ground': {
-        const wantLow = i.y < -0.5;
-        if (wantLow) this.low = true;
+        if (this.sneak) this.low = true;
         else if (this.low && this.canStand()) this.low = false;
         const target = ax * (this.low ? T.crawl : this.aiming ? T.aimWalk : T.run);
         const rate = ax === 0 ? T.dec : Math.sign(target) !== Math.sign(this.vx) && this.vx !== 0 ? T.turn : T.acc;
@@ -246,7 +254,7 @@ export class Player implements Actor {
         this.moveX(this.vx * dt);
         if (!this.onFloor()) { this.low = false; this.peak = this.y; this.vy = 0; this.airT = 0; this.servoTried = true; this.set('air'); break; }
         if (this.buffered < T.buffer && this.t > 0.2 && this.canStand()) { this.jump(); break; }
-        if (k >= 1) { this.low = !this.canStand(); this.set('ground'); }
+        if (k >= 1) { this.low = this.sneak || !this.canStand(); this.set('ground'); }
         break;
       }
       case 'land': {
@@ -357,7 +365,7 @@ export class Player implements Actor {
 
   respawn() {
     this.x = this.prevX = this.safe.x; this.y = this.prevY = this.safe.y;
-    this.vx = this.vy = 0; this.low = false; this.drawnT = 0;
+    this.vx = this.vy = 0; this.low = this.sneak = false; this.drawnT = 0;
     this.set('ground');
   }
 }

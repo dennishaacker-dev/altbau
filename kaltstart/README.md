@@ -17,7 +17,7 @@ npm run build    # alles in einer einzigen dist/index.html
 | Laufen | Stick / Steuerkreuz | A, D / Pfeile |
 | Springen, hochziehen | A | Leertaste |
 | Rollen | B / RB | Umschalt |
-| Ducken, Kante loslassen | nach unten | S |
+| Ducken an/aus, Kante loslassen | nach unten | S |
 | Benutzen | X | E |
 | Schlagen, von hinten ausschalten | Y | J |
 | Schießen | RT | L oder F |

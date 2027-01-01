@@ -10,6 +10,8 @@ export interface Pose {
   /** Beckenhöhe über dem tiefsten Fuß; `free` = Absolutwert statt Bodenkontakt */
   lift: number; free: number; hipY: number;
 }
+const c01 = (x: number) => Math.min(1, Math.max(0, x));
+const sm = (x: number) => { x = c01(x); return x * x * (3 - 2 * x); };
 const Z: Pose = { lean: 2, curl: 3, head: 0, twist: 0, yaw: 0, roll: 0, lt: 0, lk: 0, lf: 0, rt: 0, rk: 0, rf: 0, la: 0, lo: 10, le: 0, ra: 0, ro: 10, re: 0, lift: 0, free: 0, hipY: 0.95 };
 const P = (p: Partial<Pose>): Pose => ({ ...Z, ...p });
 export const mix = (a: Pose, b: Pose, k: number): Pose => {
@@ -17,8 +19,6 @@ export const mix = (a: Pose, b: Pose, k: number): Pose => {
   for (const q of Object.keys(Z) as (keyof Pose)[]) o[q] = a[q] + (b[q] - a[q]) * k;
   return o;
 };
-const c01 = (x: number) => Math.min(1, Math.max(0, x));
-const sm = (x: number) => { x = c01(x); return x * x * (3 - 2 * x); };
 
 /** Periodische Catmull-Rom-Kurve durch gleichmäßig verteilte Schlüsselwerte */
 function loop(keys: number[], t: number) {
@@ -45,7 +45,34 @@ function gait(c: typeof RUN, ph: number, arm: number, el: number, lean: number, 
 }
 
 const IDLE = P({ lt: 7, lk: 5, rt: -8, rk: 6, la: -4, le: 16, ra: 3, re: 22, lo: 13, ro: 12, lean: 1, curl: 4, head: 2 });
-const CROUCH = P({ lt: 92, lk: 112, lf: 20, rt: 38, rk: 118, rf: -50, lean: 32, curl: 20, head: -28, la: 22, le: 58, ra: 8, re: 64 });
+/** Beinwinkel aus der Fußposition: x vor/hinter der Hüfte, Hub über dem Boden, Neigung des Fußes (negativ = Ferse hoch) */
+function legTo(x: number, up: number, pitch: number, hip: number): [number, number, number] {
+  const A = 0.45, B = 0.44, r = 180 / Math.PI, q = pitch / r;
+  const y = hip - up - 0.075 * Math.cos(q) + 0.19 * Math.min(0, Math.sin(q)), d = Math.min(A + B - 0.01, Math.hypot(x, y));
+  const k = 180 - Math.acos((A * A + B * B - d * d) / (2 * A * B)) * r, t = (Math.atan2(x, y) + Math.acos((A * A + d * d - B * B) / (2 * A * d))) * r;
+  // die Figur gleicht den Fuß schon teilweise selbst aus, hier kommt nur der Rest dazu
+  const own = Math.max(-0.4, Math.min(0.4, -(t - k) / r)) * 0.9 * r;
+  return [t, k, pitch - (t - k) - own];
+}
+/** Geducktes Stehen und Schleichen. `go` 0..1, `tight` = unter niedriger Decke */
+function sneak(ph: number, go: number, tight: boolean, time: number): Pose {
+  const breath = Math.sin(time * 1.9), hip = (tight ? 0.47 : 0.57) + go * (tight ? 0.02 : 0.08) + Math.cos(ph * Math.PI * 4) * 0.014 * go + breath * 0.004 * (1 - go);
+  const foot = (p: number, rest: number, restPitch: number) => {
+    p = ((p % 1) + 1) % 1;
+    const S = 0.6, R = 0.38;
+    let x: number, up = 0, pitch = 0;
+    if (p < S) { x = R - (2 * R * p) / S; pitch = -32 * sm((p - 0.4) / 0.2); }
+    else { const q = (p - S) / (1 - S); x = -R + 2 * R * sm(q); up = Math.sin(q * Math.PI) * 0.17; pitch = -32 * (1 - sm(q * 1.6)) + 9 * sm((q - 0.5) * 2); }
+    return legTo(rest + (x - rest) * go, up * go, restPitch + (pitch - restPitch) * go, hip);
+  };
+  const [rt, rk, rf] = foot(ph, -0.25, -38), [lt, lk, lf] = foot(ph + 0.5, 0.25, 0), s = Math.cos(ph * Math.PI * 2) * go;
+  const lean = (tight ? 60 : 36) + go * 9 + breath * (1 - go), curl = tight ? 18 : 15;
+  return P({
+    free: 1, hipY: hip, lt, lk, lf, rt, rk, rf, lean, curl, head: -(0.65 * lean + curl) + 4, twist: s * 9,
+    la: 44 + s * 20, le: 62 + s * 8, lo: 12, ra: 26 - s * 20, re: 68 - s * 8, ro: 14,
+  });
+}
+const CROUCH = sneak(0, 0, false, 0);
 const RISE = P({ lt: 66, lk: 82, lf: -20, rt: -16, rk: 30, rf: -34, lean: 10, curl: 4, head: 6, la: -42, le: 46, ra: 74, re: 52, lo: 22, ro: 18 });
 const SERVO = P({ lt: 22, lk: 24, lf: -42, rt: -12, rk: 12, rf: -48, lean: -4, curl: -8, head: 16, la: -32, le: 14, ra: -26, re: 14, lo: 30, ro: 30 });
 const FALL = P({ lt: 38, lk: 46, lf: -14, rt: 4, rk: 46, rf: -24, lean: 9, curl: 6, head: -14, la: 46, le: 34, ra: -34, re: 42, lo: 52, ro: 48 });
@@ -90,9 +117,8 @@ function basePose(p: Actor, time: number): Posed {
   switch (p.state) {
     case 'ground': {
       if (p.low) {
-        if (v < 0.25) return { pose: CROUCH, blend: 14, ik: 0 };
-        const s = Math.sin(p.travel * 5.2);
-        return { pose: { ...CROUCH, lt: 62 + s * 30, rt: 62 - s * 30, lk: 104 + s * 8, rk: 104 - s * 8, lf: 0, rf: 0, la: 20 - s * 18, ra: 20 + s * 18 }, blend: 16, ik: 0 };
+        // eine volle Schrittfolge je 1,27 m: Füße bleiben beim Auftreten am Boden stehen
+        return { pose: sneak(p.travel / 1.27, sm(v / 0.9), p.tight, time), blend: 20, ik: 0 };
       }
       const b = Math.sin(time * 1.7), idle = { ...IDLE, curl: IDLE.curl + b * 1.6, la: IDLE.la + b, ra: IDLE.ra - b, head: IDLE.head + Math.sin(time * 0.6) * 4, twist: Math.sin(time * 0.45) * 3 };
       if (v < 0.25) return { pose: idle, blend: 11, ik: 0 };

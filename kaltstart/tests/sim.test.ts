@@ -82,3 +82,24 @@ describe('Raum 1', () => {
     expect(g.player.x).toBeLessThan(L.pit.x0);
   });
 });
+
+describe('Ducken als Umschalter', () => {
+  const press = (g: Game, o: Partial<Intent>, n = 10) => { for (let k = 0; k < n; k++) g.step({ ...idle(), ...o }); for (let k = 0; k < 10; k++) g.step(idle()); };
+  it('bleibt nach dem Loslassen an und geht mit dem nächsten Druck aus', () => {
+    const g = new Game();
+    press(g, { y: -1 }); expect(g.player.low).toBe(true);
+    press(g, { x: 1 }, 60); expect(g.player.low).toBe(true);
+    press(g, { y: -1 }); expect(g.player.low).toBe(false);
+  });
+  it('Hoch oder Springen richtet auf', () => {
+    const g = new Game();
+    press(g, { y: -1 }); press(g, { y: 1 }); expect(g.player.low).toBe(false);
+    press(g, { y: -1 }); press(g, { jump: true, jumpPressed: true }, 1); expect(g.player.sneak).toBe(false);
+  });
+  it('unter dem Kanal kann man nicht aufstehen, danach richtet man sich selbst auf', () => {
+    const g = new Game(); at(g, L.duct.x0 + 1); g.player.low = g.player.sneak = true;
+    press(g, { y: -1 }); expect(g.player.low).toBe(true); expect(g.player.sneak).toBe(false);
+    expect(play(g, 5, (_g, i) => { i.x = 1; }, g => !g.player.low)).toBe(true);
+    expect(g.player.x).toBeGreaterThan(L.duct.x1);
+  });
+});

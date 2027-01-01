@@ -116,7 +116,7 @@ export class Game implements GuardWorld {
     const p = this.player;
     if (p.events.includes('step') && p.state === 'ground' && !p.low && Math.abs(p.vx) > 4) for (const g of this.guards) if (Math.abs(g.x - p.x) < 4.2 && Math.abs(g.y - p.y) < 1.5) g.hear(p.x);
     if (p.fired) {
-      const y = p.y + (p.low ? 0.72 : 1.4), x = p.x + p.face * 0.62;
+      const y = p.y + (p.low ? 0.98 : 1.4), x = p.x + p.face * 0.62;
       // Zielhilfe: nächste sichtbare Wache in Blickrichtung
       let best: Guard | null = null;
       for (const g of this.guards) {
@@ -211,11 +211,11 @@ export class Game implements GuardWorld {
     this.prompt = null;
     const prey = this.ambush();
     if (prey) { this.prompt = { text: 'Lautlos ausschalten', ok: true, x: prey.x, y: prey.y + 2.3, btn: 'melee' }; return; }
-    if (p.state !== 'ground' || p.low) return;
+    if (p.state !== 'ground') return;
     const doorX = (L.wall.x0 + L.wall.x1) / 2;
     if (this.near(L.dock, 0, 1)) {
       this.prompt = { text: 'Implantate wechseln', ok: true, x: L.dock, y: 2.75 };
-      if (use) { this.docked = true; p.set('use'); p.events.push('dock'); this.cyber.energy = this.cyber.energyMax; }
+      if (use) { this.docked = true; p.low = p.sneak = false; p.set('use'); p.events.push('dock'); this.cyber.energy = this.cyber.energyMax; }
     } else if (this.doorOpen < 1 && this.near(doorX, 0, 1.2)) {
       this.prompt = { text: arm ? 'Tor aufstemmen' : 'Tor klemmt: Kraftarm nötig', ok: arm, x: p.x, y: 2.25 };
       if (use) this.force('door', 1.9, p.x < doorX ? 1 : -1);

@@ -9,7 +9,7 @@ export interface Actor {
   vx: number; vy: number;
   face: 1 | -1;
   state: State; t: number;
-  low: boolean; travel: number; servoT: number;
+  low: boolean; /** geduckt unter niedriger Decke */ tight: boolean; travel: number; servoT: number;
   ledge: { x: number; y: number };
   forceTime: number; forceKind: string;
   grounded: boolean;

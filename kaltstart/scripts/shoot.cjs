@@ -19,7 +19,7 @@ const SCENES = {
     await p.evaluate(s => {
       const k = __ks; if (!s) { k.frame(0.03); return; }
       if (k.ui.screen === 'dock') k.ui.onLeave(); k.ui.screen = null; const q = k.game.player;
-      q.x = q.prevX = s.x; q.y = q.prevY = s.y; q.vx = q.vy = 0; q.set('ground'); q.low = !!s.low; k.virt = s.low ? -1 : 0; k.input.virtual.y = k.virt;
+      q.x = q.prevX = s.x; q.y = q.prevY = s.y; q.vx = q.vy = 0; q.set('ground'); q.low = q.sneak = !!s.low;
       if (s.fight) { q.drawnT = 9; q.shotT = 0.05; for (const g of k.game.guards) { g.mode = 'fight'; g.see = 1; g.lastX = s.x; } }
       k.game.cyber.installed = new Set([s.arm && 'arm', s.legs && 'legs'].filter(Boolean));
       if (s.dock) { k.game.docked = true; q.set('use'); k.onEvent('dock'); }

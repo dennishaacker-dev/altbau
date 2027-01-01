@@ -22,7 +22,7 @@ const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
 export class Guard implements Actor {
   x = 0; y = 0; prevX = 0; prevY = 0; vx = 0; vy = 0;
-  face: 1 | -1 = 1; state: State = 'ground'; t = 0; low = false; travel = 0; servoT = 99;
+  face: 1 | -1 = 1; state: State = 'ground'; t = 0; low = false; tight = false; travel = 0; servoT = 99;
   ledge = { x: 0, y: 0 }; forceTime = 1; forceKind = ''; grounded = true;
   aiming = false; aimA = 0; shotT = 99; move: Move = 'baton'; moveTime = 0.7; hitT = 99;
   hp = 0; shield = false; mode: Mode = 'patrol';

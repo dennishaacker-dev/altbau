@@ -2,13 +2,13 @@ import './styles.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
 import { Input } from './input';
-import { Character } from './render/character';
+import { CHAR_LAYER, Character } from './render/character';
 import { Fx } from './render/fx';
 import { makePost } from './render/post';
 import { World } from './render/world';
 import { IMPLANTS } from './sim/cyberware';
 import { DT, Game } from './sim/game';
-import { L } from './sim/level';
+import { GUARDS, L } from './sim/level';
 import { idle, type GameEvent } from './sim/player';
 import { Ui } from './ui';
 import { initTouch, isTouch, viewHeight } from './touch'; // TOUCH
@@ -22,6 +22,9 @@ renderer.setClearColor(0x000000, 1);
 const FOV = 28, DIST = 18.6;
 const cam = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 200);
 const fx = new Fx(), world = new World(fx), hero = new Character(world.scene);
+const squad = GUARDS.map(g => new Character(world.scene, g.kind));
+// Figuren liegen auf einer eigenen Ebene: Alle Lampen der Welt müssen dort mitleuchten
+world.scene.traverse(o => { if (o instanceof THREE.Light) o.layers.enable(CHAR_LAYER); });
 const post = makePost(renderer, world.scene, cam);
 const input = new Input(), ui = new Ui(), sound = new Sound();
 let game = new Game();
@@ -42,8 +45,8 @@ const touch = initTouch(input, resize, () => sound.start()); // TOUCH
 resize();
 
 const look = new THREE.Vector3(L.start.x + 3, 2.4, 0);
-let shake = 0, hit = 0, zoom = 1, time = 0;
-const WHITE = new THREE.Color(0.8, 0.9, 1), DUST = new THREE.Color(0.5, 0.36, 0.28), CYAN = new THREE.Color(0.6, 4, 4.4), SPARK = new THREE.Color(6, 2.6, 0.6);
+let hold = 0, shake = 0, hit = 0, zoom = 1, time = 0;
+const WHITE = new THREE.Color(0.8, 0.9, 1), DUST = new THREE.Color(0.5, 0.36, 0.28), BLOOD = new THREE.Color(0.55, 0.05, 0.04), CYAN = new THREE.Color(0.6, 4, 4.4), SPARK = new THREE.Color(6, 2.6, 0.6);
 
 function onEvent(e: GameEvent) {
   const p = game.player;
@@ -58,6 +61,12 @@ function onEvent(e: GameEvent) {
     case 'forced': fx.emit(40, p.x + p.face * 0.6, p.y + 1, 0.8, -p.face, 1.5, 5, SPARK, 0.7); shake = 0.25; input.rumble(1, 0.6, 260); break;
     case 'pickup': fx.emit(24, p.x, p.y + 1, 0.4, 0, 1, 3, CYAN, 0.6, 2); input.rumble(0.1, 0.5, 120); break;
     case 'denied': case 'empty': ui.deny(); input.rumble(0.2, 0, 90); break;
+    case 'shoot': shake = 0.05; input.rumble(0.25, 0.5, 70); break;
+    case 'dash': fx.emit(30, p.x, p.y + 0.3, 0.5, -p.face * 3, 0.5, 2, CYAN, 0.4, 3); input.rumble(0.3, 0.6, 130); break;
+    case 'hit': case 'clank': shake = Math.max(shake, 0.07); hold = 0.045; input.rumble(0.35, 0.3, 80); break;
+    case 'kill': case 'takedown': case 'break': shake = 0.16; hold = 0.09; input.rumble(0.7, 0.5, 160); break;
+    case 'hurt': shake = 0.2; hit = 1; input.rumble(0.9, 0.6, 220); break;
+    case 'die': shake = 0.3; hit = 1.5; input.rumble(1, 1, 450); break;
     case 'dock': ui.note = ''; ui.show('dock', game, input); break;
     case 'exit': ui.show('end', game, input); break;
     case 'respawn': hit = 1; break;
@@ -92,12 +101,14 @@ function menus() {
 let acc = 0;
 function simulate(dt: number) {
   if (ui.screen) { input.clear(); acc = 0; if (ui.screen === 'dock') { game.player.prevX = game.player.x; } return; }
+  // kurzer Stillstand bei Treffern gibt Schlägen Gewicht
+  if (hold > 0) { hold -= dt; return; }
   acc += dt;
   let first = true;
   while (acc >= DT) {
     acc -= DT;
     const i = input.intent();
-    if (!first) i.jumpPressed = i.rollPressed = i.usePressed = false;
+    if (!first) i.jumpPressed = i.rollPressed = i.usePressed = i.meleePressed = i.shootPressed = false;
     first = false;
     for (const e of [...game.step(i)]) onEvent(e);
     if (ui.screen) { acc = 0; break; }
@@ -121,16 +132,35 @@ function draw(dt: number) {
   cam.position.set(look.x + sx, look.y + 0.95 + sy, DIST * zoom * narrow); cam.lookAt(look.x + sx, look.y + sy, 0);
   cam.updateMatrixWorld();
 
-  world.update(game, dt, time);
+  for (const s of game.sparks.splice(0)) {
+    if (s.k === 'muzzle') fx.emit(6, s.x, s.y, 0.05, s.dir * 5, 0, 2.5, SPARK, 0.12, 0);
+    else if (s.k === 'wall') fx.emit(8, s.x, s.y, 0.05, -s.dir * 2, 0.8, 3, SPARK, 0.3);
+    else if (s.k === 'clank') fx.emit(14, s.x, s.y, 0.1, -s.dir * 2.5, 1, 4, SPARK, 0.35);
+    else if (s.k === 'break') { fx.emit(50, s.x, s.y, 0.6, s.dir * 3, 1, 6, SPARK, 0.6); fx.emit(30, s.x, s.y, 0.6, s.dir * 2, 1, 5, WHITE, 0.7); }
+    else fx.emit(12, s.x, s.y, 0.12, s.dir * 2.2, 0.5, 2.4, BLOOD, 0.5);
+  }
+  const lines = game.bullets.map(b => { const a = Math.atan2(b.vy, b.vx); return b.mine ? [b.x, b.y, a, 0.7, 0.045, 7, 4.2, 1.6] : [b.x, b.y, a, 0.6, 0.06, 9, 1.6, 0.8]; });
+  for (const g of game.guards) if (g.aiming && g.alive) {
+    // Linie endet an der ersten Wand oder beim Spieler
+    const sx = g.x + g.face * 0.6, sy = g.y + 1.38, ca = Math.cos(g.aimA) * g.face, sa = Math.sin(g.aimA);
+    let len = 0.5;
+    while (len < 13 && game.clear(sx, sy, sx + ca * (len + 0.25), sy + sa * (len + 0.25)) && (sx + ca * len - p.x) * g.face < 0) len += 0.25;
+    const k = g.charge, a = g.face > 0 ? g.aimA : Math.PI - g.aimA;
+    lines.push([sx + ca * len / 2, sy + sa * len / 2, a, len, 0.014 + k * 0.016, 0.5 + k * 1.6, 0.04, 0.03]);
+  }
+  fx.lines(lines);
+  world.update(game, dt, time, look.x);
   hero.update(p, game.cyber, dt, time, renderer, rx, ry);
+  squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x); });
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; post.u.fade.value = game.fade; post.u.hit.value = hit;
   post.composer.render(dt);
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
 
-function frame(dt: number) {
-  time += dt; input.poll(); menus(); simulate(dt); draw(dt);
+/** `render: false` rechnet nur die Spiellogik, für schnelle Testdurchläufe */
+function frame(dt: number, render = true) {
+  time += dt; input.poll(); menus(); simulate(dt); if (render) draw(dt);
   touch(ui.screen === null, !!game.prompt?.ok); // TOUCH
 }
 
@@ -146,4 +176,4 @@ function loop(now: number) {
 requestAnimationFrame(loop);
 
 // Haken für automatische Tests und Bildschirmfotos (scripts/shoot.cjs)
-Object.assign(window, { __r: renderer, __ks: { get game() { return game; }, ui, input, idle, hero, world, cam, look, manual(b: boolean) { manual = b; }, frame, onEvent } });
+Object.assign(window, { __r: renderer, __ks: { get game() { return game; }, ui, input, idle, hero, squad, world, cam, look, manual(b: boolean) { manual = b; }, frame, onEvent } });

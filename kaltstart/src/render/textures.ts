@@ -108,6 +108,12 @@ export function makeMaterials() {
   for (const x of [13, 46]) lift.rect(x, 20, 21, 26, 0x10181a, 0).glow(x + 1, 21, 19, 24, 0x5a3c18, 0.5);
   lift.hazard(8, 84, 64, 5).glow(36, 3, 8, 4, 0x40ffb0, 2).noise(0.14).streaks(16, RUST, 24);
 
+  const contCold = new Pix(208, 48, 0x2c4248, 22);
+  for (let x = 0; x < 208; x += 26) contCold.plate(x, 0, 26, 48, 0x324a50, 1.5);
+  contCold.hazard(0, 42, 208, 4).text('LADERAMPE 3', 62, 16, 0x9db0ae, 2).noise(0.16).streaks(40, RUST, 24, 0.55).scratches(24);
+  const windowP = new Pix(54, 42, 0x1a2326, 23);
+  windowP.frame(0, 0, 54, 42, 0x4a5b5e, 2);
+  for (const x of [3, 28]) { windowP.glow(x, 3, 23, 36, 0xd98a3a, 0.55); for (let y = 5; y < 20; y += 3) windowP.rect(x, y, 23, 1, 0x2a1a10); }
   const rail = new Pix(64, 36, null, 19);
   rail.rect(0, 0, 64, 3, 0x59666a, 2).rect(0, 14, 64, 2, 0x414c4f, 2).rect(0, 25, 64, 2, 0x414c4f, 2).rect(2, 0, 4, 36, 0x4b585c, 2).mul(0, 0, 64, 1, 1.5);
   rail.noise(0.2);
@@ -123,6 +129,7 @@ export function makeMaterials() {
     hazard: new Pix(30, 30, 0, 21).hazard(0, 0, 30, 30).noise(0.2).mat(),
     warn: sign('HOCHSPANNUNG', 0x1b1a18, 0xb98a1d).mat(), sector: sign('SEKTOR 7', 0xd8d2c0, 0x6d2a1e).mat(),
     neonA: neon('ERSATZTEILE', 0xff4a22).mat({ glow: 3.2 }), neonB: neon('KALIBRIERUNG', 0x2fe6d0, 1).mat({ glow: 3 }), neonC: neon('AUFZUG', 0x49ffb4, 1).mat({ glow: 3 }),
+    neonD: neon('WACHZONE', 0xff3a20).mat({ glow: 3 }), contCold: contCold.mat({ rough: 0.55 }), window: windowP.mat({ glow: 1.6 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x0b0f11, roughness: 0.8 }),
     pipe: new THREE.MeshStandardMaterial({ color: 0x4c5654, roughness: 0.45, metalness: 0.5, flatShading: true }),
     pipeRust: new THREE.MeshStandardMaterial({ color: 0x6a4028, roughness: 0.6, metalness: 0.3, flatShading: true }),
@@ -137,10 +144,10 @@ export type Mats = ReturnType<typeof makeMaterials>;
 /** Häuserzeile als Silhouette mit Fenstern. Gibt eine unbeleuchtete Textur zurück. */
 export function cityTexture(w: number, h: number, seed: number, wall: number, haze: number, warm: number, density: number) {
   const p = new Pix(w, h, null, seed), r = rng(seed * 97);
-  for (let x = -10; x < w;) {
+  for (let x = 0; x < w - 30;) {
     const bw = 18 + r() * 44 | 0, bh = h * (0.3 + r() * 0.66) | 0, top = h - bh, style = r() * 3 | 0, lit = r() < density;
     for (let a = 0; a < bw; a++) {
-      const X = x + a; if (X < 0 || X >= w) continue;
+      const X = x + a;
       const step = style === 0 && (a < 5 || a > bw - 6) ? 10 : style === 2 ? Math.abs(a - bw / 2) * 0.5 | 0 : 0;
       for (let y = top + step; y < h; y++) {
         p.px(X, y, wall);
@@ -151,12 +158,12 @@ export function cityTexture(w: number, h: number, seed: number, wall: number, ha
     if (lit) {
       const gx = 3 + (r() * 2 | 0), gy = 4 + (r() * 2 | 0), cold = r() < 0.5, on = 0.25 + r() * 0.5;
       for (let y = top + 12; y < h - 4; y += gy) for (let a = 6; a < bw - 6; a += gx) {
-        const X = x + a; if (X < 0 || X >= w || r() > on) continue;
+        const X = x + a; if (r() > on) continue;
         const k = Math.max(0.1, 1 - (y - top) / h * 1.15);
         p.glow(X, y, gx - 1, gy - 2, cold ? 0xa9d8e4 : warm, k * (0.5 + r() * 0.6));
       }
     }
-    if (r() < 0.5) { const m = x + bw / 2 | 0; for (let y = top - 14; y < top; y++) if (y > 0 && m > 0 && m < w) p.px(m, y, wall); if (top > 16 && m > 0 && m < w - 2) p.glow(m, top - 15, 2, 2, 0xff3a20, 1.5); }
+    if (r() < 0.5) { const m = x + bw / 2 | 0; for (let y = top - 14; y < top; y++) if (y > 0) p.px(m, y, wall); if (top > 16) p.glow(m, top - 15, 2, 2, 0xff3a20, 1.5); }
     x += bw + (r() * 14 | 0) - 4;
   }
   return p;

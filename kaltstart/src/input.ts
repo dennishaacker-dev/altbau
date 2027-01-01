@@ -1,15 +1,15 @@
 import type { Intent } from './sim/player';
 
-export type Btn = 'jump' | 'roll' | 'use' | 'menu' | 'up' | 'down' | 'left' | 'right';
+export type Btn = 'jump' | 'roll' | 'use' | 'melee' | 'shoot' | 'menu' | 'up' | 'down' | 'left' | 'right';
 const KEYS: Record<string, Btn> = {
-  Space: 'jump', KeyK: 'roll', ShiftLeft: 'roll', ShiftRight: 'roll', KeyE: 'use', KeyX: 'use', Enter: 'jump', Escape: 'menu',
+  Space: 'jump', KeyK: 'roll', ShiftLeft: 'roll', ShiftRight: 'roll', KeyE: 'use', KeyX: 'use', KeyJ: 'melee', KeyL: 'shoot', KeyF: 'shoot', Enter: 'jump', Escape: 'menu',
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
 };
-// Standard-Belegung: 0 = A/Kreuz, 1 = B/Kreis, 2 = X/Quadrat, 9 = Menü, 12–15 = Steuerkreuz
-const PAD: [number, Btn][] = [[0, 'jump'], [1, 'roll'], [5, 'roll'], [2, 'use'], [9, 'menu'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
+// Standard-Belegung: 0 = A/Kreuz, 1 = B/Kreis, 2 = X/Quadrat, 3 = Y/Dreieck, 7 = RT, 9 = Menü, 12–15 = Steuerkreuz
+const PAD: [number, Btn][] = [[0, 'jump'], [1, 'roll'], [5, 'roll'], [2, 'use'], [3, 'melee'], [7, 'shoot'], [9, 'menu'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 const LABEL: Record<'pad' | 'key' | 'touch', Partial<Record<Btn, string>>> = {
-  pad: { jump: 'A', roll: 'B', use: 'X', menu: '☰' }, key: { jump: 'Leertaste', roll: 'Umschalt', use: 'E', menu: 'Esc' },
-  touch: { jump: 'A', roll: 'B', use: 'X', menu: 'II' }, // TOUCH
+  pad: { jump: 'A', roll: 'B', use: 'X', melee: 'Y', shoot: 'RT', menu: '☰' }, key: { jump: 'Leertaste', roll: 'Umschalt', use: 'E', melee: 'J', shoot: 'L', menu: 'Esc' },
+  touch: { jump: 'A', roll: 'B', use: 'X', melee: 'Y', shoot: 'R', menu: 'II' }, // TOUCH
 };
 
 export class Input {
@@ -56,7 +56,8 @@ export class Input {
   clear() { this.fresh.clear(); }
   label(b: Btn) { return LABEL[this.device][b] ?? ''; }
   intent(): Intent {
-    return { x: this.ax, y: this.ay, jump: this.now.has('jump'), jumpPressed: this.hit('jump'), rollPressed: this.hit('roll'), usePressed: this.hit('use') };
+    return { x: this.ax, y: this.ay, jump: this.now.has('jump'), jumpPressed: this.hit('jump'), rollPressed: this.hit('roll'), usePressed: this.hit('use'),
+      roll: this.now.has('roll'), melee: this.now.has('melee'), meleePressed: this.hit('melee'), shootPressed: this.hit('shoot') };
   }
   rumble(strong: number, weak: number, ms: number) {
     const a = this.pad()?.vibrationActuator;

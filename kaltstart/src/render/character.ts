@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Player } from '../sim/player';
+import type { Actor } from '../sim/actor';
 import type { Cyberware } from '../sim/cyberware';
 import { mix, poseFor, type Pose } from './poses';
 
@@ -18,7 +18,13 @@ const COLS = 15, ROWS = 7;
 const std = (color: number, rough = 0.85, metal = 0) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, flatShading: true });
 const glow = (r: number, g: number, b: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
 
+export type Look = 'hero' | 'gun' | 'shield';
+/** Alle Figuren, damit beim Rendern der einen die anderen ausgeblendet werden können */
+const ALL: Character[] = [];
+
 export class Character {
+  private gunMesh = new THREE.Group(); private batonMesh = new THREE.Group(); private shieldMesh = new THREE.Group();
+  private visor = glow(6, 0.7, 0.3);
   quad: THREE.Mesh;
   private root = new THREE.Group();
   private hips = new THREE.Group(); private chest = new THREE.Group(); private head = new THREE.Group();
@@ -36,29 +42,34 @@ export class Character {
   private cp = new Float32Array(COLS * ROWS * 3); private cq = new Float32Array(COLS * ROWS * 3);
   private cloth: THREE.Mesh; private anchors: THREE.Object3D[] = []; private clothReady = false;
 
-  constructor(private scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene, private look: Look = 'hero') {
+    ALL.push(this);
     const G = () => new THREE.Group();
     this.j = { lt: G(), lk: G(), lf: G(), rt: G(), rk: G(), rf: G(), la: G(), le: G(), ra: G(), re: G() };
     this.build();
     this.cloth = this.buildCloth();
-    scene.add(this.root, this.cloth, this.servoLight);
+    scene.add(this.root, this.cloth);
+    if (look === 'hero') scene.add(this.servoLight);
+    this.cloth.visible = look === 'hero'; this.acc = ALL.length * 0.011;
     const reg = (o: THREE.Object3D) => o.traverse(q => {
       if (q instanceof THREE.Mesh) { q.layers.enable(CHAR_LAYER); q.castShadow = true; q.receiveShadow = true; q.frustumCulled = false; this.meshes.push({ m: q, mat: q.material }); }
     });
     reg(this.root); reg(this.cloth);
 
-    // Nur für die Figur: Kantenlicht, damit sie sich immer vom Hintergrund löst
-    const rim = new THREE.DirectionalLight(0xffa880, 2.6); rim.position.set(-4, 5, -5);
-    const rim2 = new THREE.DirectionalLight(0x8fe0ff, 2.8); rim2.position.set(5, 6, -3.5);
-    const fill = new THREE.DirectionalLight(0xdcd8d0, 2.5); fill.position.set(2, 5, 7);
-    for (const l of [rim, rim2, fill]) { l.layers.set(CHAR_LAYER); this.root.parent!.add(l, l.target); }
+    // Nur für Figuren: Kantenlicht, damit sie sich immer vom Hintergrund lösen
+    if (look === 'hero') {
+    const rim = new THREE.DirectionalLight(0xffa880, 1.1); rim.position.set(-4, 5, -5);
+    const rim2 = new THREE.DirectionalLight(0x8fe0ff, 2.2); rim2.position.set(5, 6, -3.5);
+    const fill = new THREE.DirectionalLight(0xdcd8d0, 1.25); fill.position.set(2, 5, 7);
+    for (const l of [rim, rim2, fill]) { l.layers.set(CHAR_LAYER); scene.add(l, l.target); }
+    }
     this.cam.layers.set(CHAR_LAYER);
 
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.ShaderMaterial({
-      uniforms: { m: { value: this.rt.texture }, px: { value: 1 / RT } },
+      uniforms: { m: { value: this.rt.texture }, px: { value: 1 / RT }, hit: { value: 0 } },
       vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       // Helligkeit in Stufen mit leichtem Dithering: gemalte Farbflächen statt glattem 3D-Licht
-      fragmentShader: /* glsl */`uniform sampler2D m;uniform float px;varying vec2 u;
+      fragmentShader: /* glsl */`uniform sampler2D m;uniform float px,hit;varying vec2 u;
         void main(){vec4 c=texture2D(m,u);
           if(c.a<.5){
             float n=max(max(texture2D(m,u+vec2(px,0.)).a,texture2D(m,u-vec2(px,0.)).a),max(texture2D(m,u+vec2(0.,px)).a,texture2D(m,u-vec2(0.,px)).a));
@@ -66,7 +77,7 @@ export class Character {
           float l=max(c.r,max(c.g,c.b))+1e-4,s=pow(l,.45);
           vec2 q=floor(u/px);float d=mod(q.x+q.y,2.)*.5-.25;
           float b=l>1.3?s:max(.5,floor(s*11.+d*.7+.5))/11.;
-          gl_FragColor=vec4(c.rgb/l*pow(b,1./.45),1.);}`,
+          gl_FragColor=vec4(mix(c.rgb/l*pow(b,1./.45),vec3(1.5,.5,.35),hit),1.);}`,
       transparent: true,
     }));
     this.quad.renderOrder = 1;
@@ -78,7 +89,8 @@ export class Character {
     const add = (p: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, rz = 0, rx = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); p.add(o); return o; };
     const box = (a: number, b: number, c: number) => new THREE.BoxGeometry(a, b, c);
     const cyl = (a: number, b: number, h: number, sx = 1, sz = 1) => { const g = new THREE.CylinderGeometry(a, b, h, 9); g.scale(sx, 1, sz); return g; };
-    const { j, hips, chest, head, root } = this;
+    const { j, hips, chest, head, root } = this, hero = this.look === 'hero';
+    if (!hero) { coat.color.set(this.look === 'shield' ? 0x5a5148 : 0x3f4c5c); coatD.color.set(0x23292f); pants.color.set(0x262b33); fur.color.set(0x2b3238); shirt.color.set(0x2b3238); patch.color.set(0xb02a1c); }
     root.add(hips);
     add(hips, cyl(0.135, 0.15, 0.2, 0.92, 1.12), pants, 0, 0.02);
     for (const s of ['l', 'r'] as const) {
@@ -112,8 +124,16 @@ export class Character {
     add(head, box(0.12, 0.085, 0.115), skin, 0.045, 0.075); add(head, box(0.045, 0.045, 0.035), skin, 0.122, 0.125);
     for (const z of [-0.045, 0.045]) { add(head, box(0.03, 0.028, 0.028), dark, 0.1, 0.15, z); }
     add(head, box(0.13, 0.05, 0.12), std(0x6e4a3a), 0.045, 0.045); // Bartschatten
-    add(head, new THREE.SphereGeometry(0.118, 8, 6).scale(1, 0.72, 0.9) as THREE.BufferGeometry, hair, -0.03, 0.235);
-    add(head, box(0.1, 0.16, 0.17), hair, -0.075, 0.16); add(head, box(0.13, 0.06, 0.15), hair, 0.045, 0.272, 0.01, 0.35); add(head, box(0.1, 0.05, 0.1), hair, -0.05, 0.305, 0.02, -0.3); add(head, box(0.07, 0.05, 0.09), hair, -0.13, 0.235, 0, 0.5);
+    if (!hero) {
+      // Helm mit glühendem Visier, Brustplatte, Schulterpanzer
+      add(head, new THREE.SphereGeometry(0.142, 9, 7).scale(1.08, 1.02, 0.95) as THREE.BufferGeometry, coatD, -0.005, 0.18);
+      add(head, box(0.05, 0.045, 0.17), this.visor, 0.122, 0.165); add(head, box(0.14, 0.09, 0.16), dark, 0.05, 0.065); add(head, box(0.2, 0.03, 0.06), metal, -0.02, 0.325);
+      add(chest, box(0.1, 0.3, 0.3), metal, 0.11, 0.3); add(chest, box(0.1, 0.34, 0.26), dark, -0.17, 0.28); add(hips, box(0.12, 0.16, 0.34), coatD, 0.06, -0.06); add(hips, box(0.12, 0.16, 0.34), coatD, -0.07, -0.06);
+      for (const z of [-0.25, 0.25]) add(chest, box(0.18, 0.1, 0.13), metal, 0, 0.45, z);
+      for (const q of [j.lk, j.rk]) add(q, box(0.07, 0.13, 0.11), metal, 0.055, 0);
+    }
+    if (hero) add(head, new THREE.SphereGeometry(0.118, 8, 6).scale(1, 0.72, 0.9) as THREE.BufferGeometry, hair, -0.03, 0.235);
+    if (hero) add(head, box(0.1, 0.16, 0.17), hair, -0.075, 0.16); if (hero) add(head, box(0.13, 0.06, 0.15), hair, 0.045, 0.272, 0.01, 0.35); if (hero) add(head, box(0.1, 0.05, 0.1), hair, -0.05, 0.305, 0.02, -0.3); if (hero) add(head, box(0.07, 0.05, 0.09), hair, -0.13, 0.235, 0, 0.5);
     for (const z of [-0.093, 0.093]) add(head, box(0.045, 0.02, 0.016), this.servoGlowDim(), -0.01, 0.16, z);
     // Arme
     for (const s of ['l', 'r'] as const) {
@@ -130,6 +150,14 @@ export class Character {
           add(e, box(0.12, 0.14, 0.1), dark, 0.01, -FARM - 0.05), add(e, box(0.06, 0.08, 0.11), metal, 0.05, -FARM - 0.09), add(a, new THREE.IcosahedronGeometry(0.11, 1), metal, 0, 0, 0.02), add(a, cyl(0.085, 0.085, 0.07), metal, 0, -UARM * 0.85));
       }
     }
+    // Waffen: Lauf zeigt entlang des Unterarms
+    const gy = -FARM - 0.06; j.re.add(this.gunMesh, this.batonMesh); chest.add(this.shieldMesh);
+    const long = hero ? 0.24 : 0.42;
+    add(this.gunMesh, box(0.065, long, 0.05), dark, 0.045, gy - long / 2 + 0.04); add(this.gunMesh, box(0.03, long * 0.7, 0.055), metal, 0.075, gy - long / 2 + 0.05); add(this.gunMesh, box(0.1, 0.05, 0.045), dark, 0, gy);
+    if (!hero) add(this.gunMesh, box(0.05, 0.05, 0.06), this.visor, 0.085, gy - 0.12);
+    add(this.batonMesh, cyl(0.022, 0.022, 0.55), dark, 0.02, gy - 0.2); add(this.batonMesh, cyl(0.032, 0.032, 0.2), glow(0.6, 2.6, 5), 0.02, gy - 0.4);
+    this.shieldMesh.position.set(0.44, 0.06, -0.02);
+    add(this.shieldMesh, box(0.05, 1.22, 0.66), coatD); add(this.shieldMesh, box(0.03, 0.2, 0.42), glow(0.3, 1.2, 1.6), 0.03, 0.38); add(this.shieldMesh, box(0.06, 0.05, 0.68), metal, 0.005, 0.6); add(this.shieldMesh, box(0.06, 0.05, 0.68), metal, 0.005, -0.6); add(this.shieldMesh, box(0.035, 0.1, 0.5), patch, 0.03, -0.1);
     // Ansatz des Mantelstoffs rund um die Taille, vorn offen
     for (let c = 0; c < COLS; c++) {
       const a = (28 + (304 * c) / (COLS - 1)) * D, o = new THREE.Object3D();
@@ -150,7 +178,7 @@ export class Character {
     return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, flatShading: true }));
   }
 
-  private apply(p: Pose, player: Player) {
+  private apply(p: Pose, player: Actor) {
     const { j, hips, chest, head } = this;
     const leg = (t: THREE.Group, k: THREE.Group, f: THREE.Group, a: number, b: number, c: number) => { t.rotation.z = a * D; k.rotation.z = -b * D; f.rotation.z = c * D + Math.max(-0.4, Math.min(0.4, -(a - b + p.lean * 0) * D)) * 0.9; };
     leg(j.lt, j.lk, j.lf, p.lt, p.lk, p.lf); leg(j.rt, j.rk, j.rf, p.rt, p.rk, p.rf);
@@ -182,7 +210,7 @@ export class Character {
   }
 
   /** Hände an die Kante legen */
-  private reach(player: Player, k: number) {
+  private reach(player: Actor, k: number) {
     this.root.updateMatrixWorld(true);
     for (const s of ['l', 'r'] as const) {
       const a = this.j[`${s}a`], e = this.j[`${s}e`], o = s === 'r' ? 1 : -1;
@@ -195,7 +223,7 @@ export class Character {
     }
   }
 
-  private simCloth(dt: number, time: number, player: Player) {
+  private simCloth(dt: number, time: number, player: Actor) {
     this.root.updateMatrixWorld(true);
     const P = this.cp, Q = this.cq, v = new THREE.Vector3(), seg = 0.1;
     const cos = Math.cos(this.yaw), sin = Math.sin(this.yaw);
@@ -246,7 +274,12 @@ export class Character {
     }
   }
 
-  update(player: Player, cyber: Cyberware, dt: number, time: number, renderer: THREE.WebGLRenderer, rx: number, ry: number) {
+  /** `shield`: trägt noch seinen Schild. `cyber` ist bei Wachen null. */
+  update(player: Actor, cyber: Cyberware | null, dt: number, time: number, renderer: THREE.WebGLRenderer, rx: number, ry: number, shield = false, camX = rx) {
+    const near = Math.abs(rx - camX) < 17;
+    this.quad.visible = this.root.visible = near;
+    if (!near) { this.cur = null; return; }
+    const hero = this.look === 'hero';
     const { pose, blend, ik } = poseFor(player, time);
     if (!this.cur) this.cur = pose;
     const k = 1 - Math.exp(-blend * dt), roll = pose.roll;
@@ -256,27 +289,37 @@ export class Character {
     this.yaw += (want - this.yaw) * (1 - Math.exp(-15 * dt));
     this.apply(this.cur, player);
     if (ik > 0.01) this.reach(player, ik);
-    const n = Math.max(1, Math.round(dt * 90)); for (let i = 0; i < n; i++) this.simCloth(dt / n, time, player);
+    const n = hero ? Math.max(1, Math.round(dt * 90)) : 0; for (let i = 0; i < n; i++) this.simCloth(dt / n, time, player);
 
     this.quad.position.set(rx, ry + MID, 0.06);
-    const boost = Math.max(0, 1 - player.servoT / 0.5), ready = cyber.energy >= 1 ? 1 : 0.15;
-    this.servoLight.position.set(rx, ry + 0.4, 0.6); this.servoLight.intensity = cyber.has('legs') ? 0.7 * ready + boost * 30 : 0;
+    (this.quad.material as THREE.ShaderMaterial).uniforms.hit.value = Math.max(0, 1 - player.hitT / 0.14) * 0.85;
+    this.visor.color.setRGB(6, 0.7, 0.3).multiplyScalar(player.state === 'dead' ? Math.max(0.03, 1 - player.t) : 1);
+    const boost = Math.max(0, 1 - player.servoT / 0.5), energy = cyber?.energy ?? 0, legs = !!cyber?.has('legs'), arm = !!cyber?.has('arm'), ready = energy >= 1 ? 1 : 0.15;
+    this.servoLight.position.set(rx, ry + 0.4, 0.6); this.servoLight.intensity = legs ? 0.7 * ready + boost * 30 : 0;
+    const flash = Math.max(0, 1 - player.shotT / 0.07);
+    if (flash > 0) { this.servoLight.color.setHex(0xffb060); this.servoLight.position.set(rx + player.face * 0.9, ry + 1.4, 0.7); this.servoLight.intensity = flash * 26; } else this.servoLight.color.setHex(player.move === 'heavy' && player.state === 'melee' ? 0xffa040 : 0x40e8ff);
     this.servoGlow.color.setRGB(0.3, 3.4, 3.6).multiplyScalar(0.5 * ready + 0.4 + boost * 3);
-    this.armGlow.color.setRGB(2.6, 0.85, 0.12).multiplyScalar(player.state === 'force' ? 2.6 : cyber.energy >= 2 ? 0.8 : 0.15);
+    this.armGlow.color.setRGB(2.6, 0.85, 0.12).multiplyScalar(player.state === 'force' || (player.state === 'melee' && player.move === 'heavy') ? 2.6 : energy >= 1 ? 0.8 : 0.15);
 
     this.acc += dt;
     if (this.acc < 1 / FPS) return;
     this.acc %= 1 / FPS;
-    for (const o of this.legParts) o.visible = cyber.has('legs');
-    for (const o of this.armParts) o.visible = cyber.has('arm');
-    for (const o of this.skinArm) o.visible = !cyber.has('arm');
+    for (const o of this.legParts) o.visible = legs;
+    for (const o of this.armParts) o.visible = arm;
+    for (const o of this.skinArm) o.visible = !arm;
+    const baton = this.look === 'shield' || (player.state === 'melee' && player.move === 'baton');
+    this.gunMesh.visible = hero ? player.aiming : !baton; this.batonMesh.visible = !hero && baton;
+    if (player.state === 'dead') this.gunMesh.visible = this.batonMesh.visible = false; this.shieldMesh.visible = shield;
     this.cloth.geometry.attributes.position.needsUpdate = true;
     for (const { m, mat } of this.meshes) m.material = mat;
     this.cam.position.set(player.x, player.y + MID, 10);
     const old = { rt: renderer.getRenderTarget(), auto: renderer.shadowMap.autoUpdate, a: renderer.getClearAlpha(), fog: this.scene.fog };
     renderer.shadowMap.autoUpdate = false; this.scene.fog = null;
+    const shown = ALL.map(c => c.root.visible);
+    for (const c of ALL) if (c !== this) c.root.visible = c.cloth.visible = false;
     renderer.setRenderTarget(this.rt); renderer.setClearAlpha(0); renderer.clear();
     renderer.render(this.scene, this.cam);
+    ALL.forEach((c, i) => { c.root.visible = shown[i]; c.cloth.visible = c.look === 'hero'; });
     renderer.setRenderTarget(old.rt); renderer.setClearAlpha(old.a); renderer.shadowMap.autoUpdate = old.auto; this.scene.fog = old.fog;
     // Im Hauptbild unsichtbar, aber weiterhin Schattenwerfer
     for (const { m } of this.meshes) m.material = this.hidden;

@@ -5,6 +5,7 @@ import type { Game } from '../sim/game';
 import { PPM, rng } from './pix';
 import { cityTexture, gliderTexture, makeMaterials, type Mats } from './textures';
 import type { Fx } from './fx';
+import { LightPool } from './lights';
 
 /** Sammelt Geometrie je Material und verschmilzt sie, damit wenige Draw Calls bleiben. */
 class Batch {
@@ -74,13 +75,15 @@ export class World {
   private fans: THREE.Object3D[] = [];
   private items: { o: THREE.Object3D; id: 'shard' | 'chip'; y: number }[] = [];
   private cars: { o: THREE.Group; v: number; x0: number; x1: number }[] = [];
-  private flicker: { l: THREE.PointLight | THREE.SpotLight; k: number; halo?: THREE.Sprite; seed: number }[] = [];
-  private coreLight: THREE.PointLight;
-  gliderLight: THREE.PointLight;
+  private pool: LightPool;
+  private sun!: THREE.DirectionalLight;
+  private core = 0;
+  private search: THREE.Mesh[] = [];
 
   constructor(private fx: Fx) {
     const m = this.mats = makeMaterials(), s = this.scene, b = new Batch();
     s.add(fx.group);
+    this.pool = new LightPool(s, 8, 3);
     s.fog = new THREE.FogExp2(0x2a1c18, 0.012);
     this.sky();
 
@@ -169,16 +172,17 @@ export class World {
     b.box(28, 0, -5.2, 28.6, 14, -3.2, m.post);
 
     // --- Aufzug ---
-    b.box(28.6, 0, -5.6, 43, 14, -4.8, m.panel);
+    b.box(28.6, 0, -5.6, 39, 14, -4.8, m.panel);
     b.box(L.exit - 1.25, 0, -4.8, L.exit + 1.25, 2.9, -2.4, m.lift, undefined, true); this.snowCap(b, L.exit - 1.25, L.exit + 1.25, 2.9, -4.5, -2.5);
     b.box(L.exit - 0.5, 3.05, -2.7, L.exit - 0.5 + 32 / PPM * 1.05, 3.05 + 18 / PPM, -2.55, m.neonC, undefined, true);
     for (const x of [-0.9, 0.9]) b.tube([[L.exit + x, 2.9, -3.6], [L.exit + x, 14, -3.6]], 0.07, m.pipe);
-    b.box(30, 4.6, -4.8, 31.3, 5.6, -4.1, m.ac, undefined, true); b.box(37, 0, -4.8, 43, 14, 2.1, m.panel);
+    b.box(30, 4.6, -4.8, 31.3, 5.6, -4.1, m.ac, undefined, true); 
+    this.yard(b);
 
     // --- Vordergrund: dunkle Silhouetten für Tiefe ---
-    for (const [x, t] of [[-21.5, 0.5], [-8.9, 0.22], [6.3, 0.3], [20.2, 0.22], [31, 0.4]]) b.box(x, -4, 5, x + t, 16, 5.3, m.dark);
+    for (const [x, t] of [[-21.5, 0.5], [-8.9, 0.22], [6.3, 0.3], [20.2, 0.22], [31, 0.4], [43.4, 0.25], [59.4, 0.3], [73, 0.5]]) b.box(x, -4, 5, x + t, 16, 5.3, m.dark);
     b.cable([-21, 7.2, 5], [-8.8, 6.9, 5], 0.9, m.dark, 0.05); b.cable([6.4, 7.1, 5], [20.3, 7, 5], 1.1, m.dark, 0.05); b.cable([-8.8, 6.6, 5], [6.4, 7, 5], 0.6, m.dark, 0.035);
-    for (const [x0, x1] of [[-26, L.pit.x0], [L.pit.x1, 43]]) b.box(x0, -4, 2.1, x1, -1.5, 3.1, m.dark);
+    for (const [x0, x1] of [[-26, L.pit.x0], [L.pit.x1, 82]]) b.box(x0, -4, 2.1, x1, -1.5, 3.1, m.dark);
 
     b.build(s);
     this.snowClumps();
@@ -192,19 +196,18 @@ export class World {
     ld.position.set(0.62, 1, 0); this.lockerDoor.add(ld); this.lockerDoor.position.set(L.locker.x - 0.62, L.locker.y, -0.86);
     for (const o of [lb, ld]) o.castShadow = o.receiveShadow = true;
     s.add(lb, this.lockerDoor);
-    this.coreLight = new THREE.PointLight(0xffa040, 0, 5); this.coreLight.position.set(L.locker.x, L.locker.y + 1.1, -0.5); s.add(this.coreLight);
+    this.pool.defs.push({ x: L.locker.x, y: L.locker.y + 1.1, z: -0.5, color: 0xffa040, k: 12, dist: 5, on: () => this.core });
 
     for (const [id, c2] of [['shard', 0x38e8ff], ['chip', 0xffb040]] as const) {
       const g = new THREE.Group(), col = new THREE.Color(c2).multiplyScalar(4);
       const a = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: col })); a.scale.y = 1.6; g.add(a);
       const q = L[id], y = q.y + (id === 'chip' ? 1.05 : 0.9), z = id === 'chip' ? -0.7 : 0;
       g.position.set(q.x, y, z); s.add(g);
-      const li = new THREE.PointLight(c2, 5, 5); g.add(li);
+      this.pool.defs.push({ x: q.x, y, z, color: c2, k: 5, dist: 5, on: () => (g.visible ? 1 : 0) });
       const h = fx.halo(0, 0, 0, 1.3, c2, 0.9); g.add(h);
       this.items.push({ o: g, id, y });
     }
 
-    this.gliderLight = new THREE.PointLight(0xff8a40, 16, 9);
     this.makeGlider();
     this.lights();
   }
@@ -212,6 +215,47 @@ export class World {
   private strut(b: Batch, x0: number, y0: number, x1: number, y1: number, z: number, m: THREE.Material) {
     const l = Math.hypot(x1 - x0, y1 - y0), g = boxGeo(l, 0.24, 0.24, m);
     g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, z); b.add(g, m);
+  }
+
+  /** Wachzone: Tor, Zaun, Rampe mit Kriechgang, Steg, Kaserne */
+  private yard(b: Batch) {
+    const m = this.mats, r = L.ramp, g = L.gantry;
+    // Grenztor
+    b.box(37.4, 3.3, -4.8, 38.6, 6, 0.9, m.panel); b.box(37.4, 0, -4.8, 38.6, 3.3, -1.4, m.panel);
+    b.box(37.3, 3.1, -1.5, 38.7, 3.4, 1, m.hazard); b.box(37.3, 0, -1.6, 38.7, 3.1, -1.3, m.hazard);
+    b.box(37.7, 4, 0.9, 38.3, 4.25, 1, m.lampR);
+    b.box(34.3, 3.1, -4.8, 34.3 + 72 / PPM, 3.1 + 18 / PPM * 1.05, -4.6, m.neonD, undefined, true);
+    b.box(39, 0, -5.6, 43, 2.4, -5, m.brick); this.snowCap(b, 39, 43, 2.4, -5.6, -5);
+    b.box(39.4, 0, -4.9, 40.6, 1.6, -4, m.machine);
+    // Zaun mit Blick auf die Stadt
+    for (let x = 43; x < 50; x += 1) for (const y of [0, 1, 2]) b.add(quad(x, y, 1, 1, -4.6), m.mesh);
+    for (let x = 43; x <= 50; x += 3.5) b.box(x - 0.1, 0, -4.7, x + 0.1, 3.3, -4.5, m.post);
+    b.tube([[43, 3.05, -4.6], [50, 3.05, -4.6]], 0.05, m.pipe); for (const y of [3.3, 3.5]) b.cable([43, y, -4.6], [50, y, -4.6], 0.08, m.dark, 0.02);
+    b.box(46.1, 0, -5, 46.9, 7, -4.8, m.post);
+    const c = L.cover, d = L.cover2;
+    for (const k of [c, d]) { b.box(k.x0, 0, -1, k.x1, k.h, 0.75, m.crate, m.crate, true); this.snowCap(b, k.x0, k.x1, k.h, -1, 0.2); }
+    b.box(44.6, 0, -3.8, 45.9, 1.05, -2.6, m.crate, undefined, true);
+    for (const [x, z] of [[47.6, -3.4], [48.2, -3.7], [48, -2.9], [58.4, -3.5], [59, -3.2]]) { const o = new THREE.CylinderGeometry(0.28, 0.28, 0.85, 9); o.translate(x, 0.43, z); b.add(o, x > 50 ? m.pipeRust : m.yellow); }
+    // Laderampe: oben Posten, unten Kriechgang
+    b.box(r.x0, r.y0, -4.6, r.x1, r.h, 0.85, m.contCold, m.floorTop, true); this.snowCap(b, r.x0, r.x1, r.h, -4.5, -1.2, 0.8);
+    b.box(r.x0, 0, -4.8, r.x1, r.y0, -3, m.panel); for (let x = r.x0 + 0.1; x < r.x1; x += 1.57) b.box(x, 0, -1.3, x + 0.18, r.y0, -1.1, m.post);
+    b.box(53.3, 0.85, -3, 54.1, 1, -2.9, m.lampO); b.tube([[r.x0, 0.35, -2.8], [r.x1, 0.35, -2.8]], 0.12, m.pipeRust, 8); b.tube([[r.x0, 0.65, -2.8], [r.x1, 0.65, -2.8]], 0.07, m.pipe, 8);
+    b.box(51.2, r.h, -5.4, 56.4, 5.7, -4.4, m.corrCold); b.box(53.3, 4.8, -4.4, 54.3, 5, -4.2, m.lampO);
+    b.box(51.6, 3.1, -4.4, 52.9, 4.1, -4.36, m.window, undefined, true); b.box(55, r.h, -4.4, 56, r.h + 2, -4.3, m.panelWarm);
+    b.box(51, 5.7, -5.5, 56.6, 5.9, -4.1, m.beam); this.snowCap(b, 51, 56.6, 5.9, -5.5, -4.1, 0.8);
+    // Hoher Steg, abgehängt
+    b.box(g.x0, g.y0, -2.6, g.x1, g.y, 0.95, m.beam, m.floorTop); this.snowCap(b, g.x0, g.x1, g.y, -2.5, -0.6, 0.7);
+    for (let x = g.x0 + 0.2; x < g.x1 - 1; x += 2) b.add(quad(x, g.y, 2, 36 / PPM, -2.4), m.rail);
+    for (let x = g.x0 + 1; x < g.x1; x += 4.6) for (const z of [-2.3, 0.6]) b.tube([[x, g.y, z], [x, 15, z]], 0.03, m.dark, 4);
+    for (const x of [44.5, 50]) this.strut(b, x, 4.4, x + 1.2, g.y0, -2.5, m.beam);
+    // Kaserne und Aufzugsturm
+    b.box(57, 0, -5.6, 76, 5.6, -5, m.corrCold); b.box(57, 5.6, -5.8, 76, 6, -4.6, m.beam); this.snowCap(b, 57, 76, 6, -5.8, -4.6, 0.8);
+    for (const x of [58, 61.4, 65, 68.6]) b.box(x, 0, -5, x + 0.7, 5.6, -4.5, m.post);
+    for (const x of [59.1, 62.6, 66.1]) b.box(x, 2.2, -5, x + 1.7, 3.5, -4.95, m.window, undefined, true);
+    b.box(63.2, 3.75, -4.9, 63.8, 3.95, -4.7, m.lampR);
+    for (const [y, q] of [[1.1, 0.1], [1.4, 0.07]]) b.tube([[57, y, -4.7], [69.5, y, -4.7]], q, m.pipeRust, 8);
+    b.box(75, 0, -5.6, 82, 14, 2.1, m.panel); b.box(69.3, 6, -5.6, 75, 14, -4.6, m.panel);
+    b.cable([58.5, 5.4, -4.3], [69.4, 5.3, -4.3], 0.7, m.dark, 0.05); b.cable([43.6, 7, 5], [59.5, 7.2, 5], 1, m.dark, 0.05);
   }
 
   /** Unregelmäßige Schneekante aus kleinen Blöcken im Pixelraster */
@@ -237,9 +281,9 @@ export class World {
   }
 
   private snowClumps() {
-    const r = rng(77), n = 5200, mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.mats.snow, n), o = new THREE.Object3D();
+    const r = rng(77), n = 8800, mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.mats.snow, n), o = new THREE.Object3D();
     const centers: number[][] = [];
-    for (let i = 0; i < 105; i++) centers.push([L.left + r() * (L.right - L.left), r() < 0.68 ? -3.4 + r() * 1.3 : 0.9 + r() * 1.1, 0.25 + r() * 0.8]);
+    for (let i = 0; i < 178; i++) centers.push([L.left + r() * (L.right - L.left), r() < 0.68 ? -3.4 + r() * 1.3 : 0.9 + r() * 1.1, 0.25 + r() * 0.8]);
     let k = 0;
     while (k < n) {
       const c = centers[r() * centers.length | 0], a = r() * 6.28, q = Math.pow(r(), 0.7) * c[2];
@@ -252,7 +296,7 @@ export class World {
   }
 
   private sky() {
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(260, 120), new THREE.ShaderMaterial({
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(420, 120), new THREE.ShaderMaterial({
       depthWrite: false, fog: false,
       vertexShader: `varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
       fragmentShader: /* glsl */`varying vec3 w;void main(){float h=clamp((w.y+14.)/62.,0.,1.);
@@ -260,21 +304,21 @@ export class World {
         float s=exp(-length((w.xy-vec2(-14.,10.))*vec2(.03,.045)));
         gl_FragColor=vec4(mix(warm,cold,smoothstep(-6.,70.,w.x))+vec3(1.7,.72,.26)*s*.9,1.);}`,
     }));
-    sky.position.set(8, 20, -90); sky.renderOrder = -10; this.scene.add(sky);
+    sky.position.set(30, 20, -90); sky.renderOrder = -10; this.scene.add(sky);
     const layers = [[-70, 560, 190, 1, 0x3a1c18, 0xc05a2c, 0.5, 0], [-44, 560, 200, 2, 0x1e1315, 0x8a3c22, 0.8, -4], [-26, 560, 190, 3, 0x100d10, 0x4a2218, 1, -6]];
     for (const [z, w, h, seed, wall, haze, den, y] of layers) {
       const p = cityTexture(w, h, seed, wall, haze, 0xffa858, den);
       const sc = (19 - z) / 19 / PPM * 1.15, map = p.map(), em = p.emissive();
-      for (const t of [map, em]) { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }
+      for (const t of [map, em]) { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapT = THREE.ClampToEdgeWrapping; }
       const mat = new THREE.ShaderMaterial({
         transparent: true, uniforms: { m: { value: map }, e: { value: em } },
-        vertexShader: `varying vec2 u;varying float x;void main(){u=uv;vec4 w=modelMatrix*vec4(position,1.);x=w.x;gl_Position=projectionMatrix*viewMatrix*w;}`,
+        vertexShader: `varying vec2 u;varying float x;void main(){vec4 w=modelMatrix*vec4(position,1.);x=w.x;u=vec2((w.x-8.)/${(w * sc).toFixed(3)}+.5,uv.y);gl_Position=projectionMatrix*viewMatrix*w;}`,
         fragmentShader: /* glsl */`uniform sampler2D m,e;varying vec2 u;varying float x;void main(){vec4 c=texture2D(m,u);if(c.a<.5)discard;
           float k=smoothstep(4.,${(30 - z * 0.5).toFixed(1)},x);float l=dot(c.rgb,vec3(.4,.4,.2));
           gl_FragColor=vec4(mix(c.rgb,l*vec3(.45,.95,1.1),k)+texture2D(e,u).rgb*1.5,1.);}`,
       });
-      const q = new THREE.Mesh(new THREE.PlaneGeometry(w * sc, h * sc), mat);
-      q.position.set(8, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(300, h * sc), mat);
+      q.position.set(28, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
     }
     // Fliegender Verkehr
     for (const [x, y, z, v, c] of [[-20, 11, -34, 5, 0xffc080], [10, 14, -34, 6, 0xffc080], [30, 9, -22, -4, 0xff3020], [-5, 16, -50, -7, 0xff3020], [40, 12.5, -34, 5.5, 0xffc080]]) {
@@ -283,7 +327,7 @@ export class World {
       const li = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(5) })); li.position.x = v > 0 ? 0.95 : -0.95;
       const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.4, 0.2) })); tail.position.x = -li.position.x;
       g.add(hull, cab, li, tail, this.fx.halo(li.position.x, 0, 0.4, 2.2, c, 0.8)); g.position.set(x, y, z); g.scale.setScalar(z < -40 ? 1.6 : 1.25); this.scene.add(g);
-      this.cars.push({ o: g, v, x0: -50, x1: 70 });
+      this.cars.push({ o: g, v, x0: -50, x1: 115 });
     }
   }
 
@@ -309,8 +353,8 @@ export class World {
     add(new THREE.BoxGeometry(0.1, 0.16, 1.2), this.mats.lampW, -0.06, 1.0, 0.75);
     add(new THREE.BoxGeometry(0.9, 0.16, 0.7), this.mats.dark, 2.8, 2.5, 0.75); add(new THREE.BoxGeometry(0.24, 0.16, 0.5), this.mats.lampO, 2.6, 2.63, 0.75);
     this.glider.add(this.fx.halo(6.3, 1.3, 1.7, 2.6, 0xff3020, 0.75), this.fx.halo(-0.3, 1, 1.7, 2.6, 0xa8e8ff, 0.6));
-    this.gliderLight.position.set(3, 0, 1); this.glider.add(this.gliderLight);
-    const red = new THREE.PointLight(0xff2a18, 14, 7); red.position.set(6.8, 1.3, 1.2); this.glider.add(red);
+    for (const [x, y, z, color, k, dist] of [[3, 0, 1, 0xff8a40, 16, 9], [6.8, 1.3, 1.2, 0xff2a18, 14, 7]])
+      this.pool.defs.push({ x: 0, y: 0, z: 0, color, k, dist, at: v => this.glider.localToWorld(v.set(x, y, z)) });
     this.glider.position.set(-11, 2.2, -4.1); this.glider.scale.setScalar(1.12);
     this.scene.add(this.glider);
   }
@@ -323,49 +367,54 @@ export class World {
     const cool = new THREE.DirectionalLight(0x86c4d8, 0.8); cool.position.set(16, 9, 14); s.add(cool);
     // Tiefe Abendsonne von hinten: zeichnet Gitter und Pfosten als Schatten auf den Boden
     const sun = new THREE.DirectionalLight(0xff8246, 5.2);
-    sun.position.set(-26, 17, -24); sun.target.position.set(0, 0, 0); sun.castShadow = true;
-    const c = sun.shadow.camera; c.left = -34; c.right = 34; c.top = 16; c.bottom = -12; c.near = 1; c.far = 80;
+    sun.castShadow = true; this.sun = sun;
+    const c = sun.shadow.camera; c.left = -28; c.right = 28; c.top = 16; c.bottom = -14; c.near = 1; c.far = 90;
     sun.shadow.mapSize.set(4096, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
     s.add(sun, sun.target);
 
     const lamp = (x: number, y: number, z: number, col: number, k: number, seed = 0) => {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.36, 0.15), col === 0xff3a20 ? this.mats.lampR : this.mats.lampW); box.position.set(x, y, z); s.add(box);
-      const l = new THREE.SpotLight(col, k, 13, 1.05, 0.8, 1.6); l.position.set(x, y, z + 0.5); l.target.position.set(x, 0, z + 3.6); s.add(l, l.target);
       const h = fx.halo(x, y, z + 0.3, 3.4, col, 0.3);
-      if (seed) this.flicker.push({ l, k, halo: h, seed });
+      this.pool.defs.push({ x, y, z, color: col, k, dist: 13, halo: h, seed, spot: true });
     };
-    lamp(-8.2, 4.7, -3.7, 0xa6ecff, 80); lamp(3.8, 4.7, -3.7, 0xa6ecff, 90); lamp(17.2, 4.5, -4.7, 0xa6ecff, 110, 3); lamp(31, 4, -4.6, 0xa6ecff, 120);
-    const pl = (x: number, y: number, z: number, col: number, k: number, d: number, seed = 0) => { const l = new THREE.PointLight(col, k, d, 1.7); l.position.set(x, y, z); s.add(l); if (seed) this.flicker.push({ l, k, seed }); return l; };
+    lamp(-8.2, 4.7, -3.7, 0xa6ecff, 80); lamp(3.8, 4.7, -3.7, 0xa6ecff, 90); lamp(17.2, 4.5, -4.7, 0xa6ecff, 110, 3); lamp(31, 4, -4.6, 0xa6ecff, 120); lamp(46.5, 4.9, -4.7, 0xa6ecff, 110); lamp(60.3, 4.6, -4.7, 0xa6ecff, 110, 5); lamp(67.5, 4.6, -4.7, 0xa6ecff, 110);
+    const pl = (x: number, y: number, z: number, col: number, k: number, d: number, seed = 0) => { this.pool.defs.push({ x, y, z, color: col, k, dist: d, seed }); };
     pl(-17.8, 3, -3.4, 0xff9a40, 18, 8);
     pl(L.dock, 1.9, -1.2, 0x30f0dc, 18, 7);
     pl(22.5, 4.3, -0.6, 0xff3a20, 34, 10, 7); pl(26.4, 4.3, -0.6, 0xa6ecff, 22, 8);
     pl(L.exit, 2.6, -0.8, 0x49ffb4, 14, 7);
     pl(10.5, -2.6, -3, 0xff3a20, 12, 7); pl(24, 8.6, -2.5, 0xa6ecff, 40, 12);
+    pl(39.2, 3.6, -1.5, 0xff3a20, 30, 10); pl(53.7, 0.75, -2.2, 0xff8a30, 12, 7); pl(53.8, 4.6, -2.4, 0xffb060, 26, 9, 9); pl(63.5, 3.4, -3, 0xff3a20, 16, 8); pl(44, 1.8, -3.4, 0xff8a40, 12, 7);
+    fx.halo(38, 4.15, -0.2, 3.4, 0xff3a20, 0.5); fx.halo(53.8, 4.9, -3.6, 3.4, 0xffb060, 0.5); fx.halo(63.5, 3.6, -4.4, 2.4, 0xff3a20, 0.5);
     fx.halo(10, -3, -4.2, 4, 0xff3a20, 0.5); fx.halo(L.dock, 1.7, -2.1, 5, 0x30f0dc, 0.28); fx.halo(22.5, 4.6, -0.8, 3, 0xff3a20, 0.7); fx.halo(26.5, 4.6, -0.8, 3, 0xa6ecff, 0.6);
     fx.halo(-17.8, 3, -3.9, 2.6, 0xff9a40, 0.7); fx.halo(24, 9, -4, 4, 0xa6ecff, 0.5); fx.halo(6.8, 7.2, -4.4, 6, 0xff4a22, 0.28); fx.halo(19.5, 3.5, 1.3, 1.6, 0xff3a20, 0.7);
 
+    // Suchscheinwerfer hinter dem Zaun
+    for (const x of [46.5, 56.5, 64]) { const q = fx.beam([-0.15, 0], [0.15, 0], [-2.6, 20], [2.6, 20], 0, 0x9fdcf0, 0.3); q.position.set(x, -2, -16); this.search.push(q); }
     // Lichtschächte und Nebel
     fx.beam([-11.4, 10], [-3, 10], [-7, 0], [4.5, 0], -3.3, 0xff7a3a, 0.5); fx.beam([-2, 10], [3, 10], [3, 0], [10.5, 0], -3.2, 0xff7a3a, 0.42, 0.2, 0.05);
     fx.beam([-9.5, 9], [-7, 9], [-4, 0], [-0.5, 0], 0.9, 0xff8a4a, 0.14); fx.beam([9.5, 10], [12, 10], [13, 0], [17, 0], -3.3, 0xff7a3a, 0.2, 0.3, 0.06);
-    for (const x of [-8.2, 3.8, 17.2, 31]) fx.beam([x - 0.4, 4.6], [x + 0.4, 4.6], [x - 2, 0], [x + 2, 0], -3.1, 0x8ad8f0, 0.28);
+    for (const x of [-8.2, 3.8, 17.2, 31, 46.5, 60.3, 67.5]) fx.beam([x - 0.4, 4.6], [x + 0.4, 4.6], [x - 2, 0], [x + 2, 0], -3.1, 0x8ad8f0, 0.28);
     fx.beam([22, 4.8], [23, 4.8], [20.6, 0], [24.6, 0], -1.2, 0xff3018, 0.3); fx.beam([26, 4.8], [26.9, 4.8], [24.6, 0], [28, 0], -1.2, 0x8ad8f0, 0.25);
-    fx.mist(6, 3, -12, 80, 16, 0xe07038, 0x2f5660, 0.55, 0.05, 0.12); fx.mist(6, 1.2, -3.4, 62, 5, 0xc86a3c, 0x3c6a72, 0.38, 0.07);
-    fx.mist(6, 0.5, 1.4, 62, 3, 0xa85a34, 0x35626a, 0.24, 0.1, 0.3); fx.mist(10.5, -3, -1, 3.4, 4.5, 0xff5a30, 0xff5a30, 0.5, 0.1, 0.4);
+    fx.mist(28, 3, -12, 130, 16, 0xe07038, 0x2f5660, 0.55, 0.05, 0.12); fx.mist(27, 1.2, -3.4, 108, 5, 0xc86a3c, 0x3c6a72, 0.38, 0.07);
+    fx.mist(27, 0.5, 1.4, 108, 3, 0xa85a34, 0x35626a, 0.24, 0.1, 0.3); fx.mist(10.5, -3, -1, 3.4, 4.5, 0xff5a30, 0xff5a30, 0.5, 0.1, 0.4);
   }
 
-  update(g: Game, dt: number, t: number) {
+  update(g: Game, dt: number, t: number, camX: number) {
     const k = g.doorOpen, lift = g.player.state === 'force' ? Math.max(0, (k - 0.25) / 0.75) : k;
     this.shutter.position.y = L.wall.door / 2 + lift * lift * 1.95 + (k > 0 && k < 1 ? Math.sin(t * 90) * 0.008 : 0);
     this.lockerDoor.rotation.y = -Math.max(0, g.lockerOpen - 0.3) / 0.7 * 2.1;
-    this.coreLight.intensity = g.lockerOpen * 12;
+    this.core = g.lockerOpen;
+    // Die Sonne wandert mit der Kamera mit; über der Wachzone ist sie schon untergegangen
+    const sx = Math.round(camX / 7) * 7, night = Math.min(1, Math.max(0, (camX - 27) / 13));
+    this.sun.target.position.set(sx, 0, 0); this.sun.position.set(sx - 26, 17, -24);
+    this.sun.color.setHex(0xff8246).lerp(new THREE.Color(0x7fb8d8), night); this.sun.intensity = 5.2 - night * 2.6;
+    this.search.forEach((m, i) => { m.rotation.z = Math.sin(t * 0.35 + i * 2.1) * 0.45; });
     for (const i of this.items) { i.o.visible = !g.finds.has(i.id); i.o.position.y = i.y + Math.sin(t * 2.2) * 0.07; i.o.children[0].rotation.y = t * 1.6; }
     this.glider.position.y = 2.2 + Math.sin(t * 0.8) * 0.09; this.glider.rotation.z = Math.sin(t * 0.55) * 0.012;
     for (const f of this.fans) f.rotation.y += dt * 26;
     for (const c of this.cars) { c.o.position.x += c.v * dt; if (c.o.position.x > c.x1) c.o.position.x = c.x0; if (c.o.position.x < c.x0) c.o.position.x = c.x1; }
-    for (const f of this.flicker) {
-      const n = Math.sin(t * 13 + f.seed) * Math.sin(t * 31.7 + f.seed * 3) * Math.sin(t * 2.3 + f.seed), v = n > 0.45 ? 0.25 : 1;
-      f.l.intensity = f.k * v; if (f.halo) f.halo.material.opacity = v;
-    }
+    this.pool.update(camX, t);
   }
 }
 

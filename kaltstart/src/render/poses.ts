@@ -1,4 +1,5 @@
-import type { Player } from '../sim/player';
+import type { Actor } from '../sim/actor';
+import type { Move } from '../sim/actor';
 import { T } from '../sim/player';
 
 /** Alle Winkel in Grad. Positiv = nach vorn (Oberschenkel, Arm, Ellbogen, Rumpf) bzw. gebeugt (Knie). */
@@ -55,7 +56,36 @@ const PULL = P({ free: 1, hipY: 0.94, lt: 70, lk: 92, lf: -12, rt: -8, rk: 30, r
 const KNEE = P({ lt: 96, lk: 104, lf: 8, rt: 26, rk: 112, rf: -42, lean: 48, curl: 14, head: -32, la: 44, le: 16, ra: 40, re: 22, yaw: 14 });
 
 /** Ermittelt aus dem Spielzustand die Zielpose. `time` in Sekunden. */
-export function poseFor(p: Player, time: number): { pose: Pose; blend: number; ik: number } {
+export function poseFor(p: Actor, time: number): Posed {
+  const r = basePose(p, time);
+  if (p.aiming) {
+    // Oberkörper übernimmt die Waffe, die Beine laufen weiter
+    const q = { ...r.pose }, kick = Math.max(0, 1 - p.shotT / 0.14);
+    q.lean = q.lean * 0.35 + (p.low ? 14 : 3) - kick * 7; q.curl *= 0.4; q.twist = 12; q.head = 0;
+    const up = p.aimA / D2 + q.lean + q.curl;
+    q.ra = 88 + up + kick * 12; q.re = 3 + kick * 16; q.ro = 2; q.la = 70 + up; q.le = 34 + kick * 10; q.lo = -14;
+    return { pose: q, blend: 42, ik: 0 };
+  }
+  // kurzes Zucken bei Treffern
+  if (p.hitT < 0.16 && p.state !== 'dead' && p.state !== 'hurt') r.pose = { ...r.pose, lean: r.pose.lean - 16, head: -14 };
+  return r;
+}
+const D2 = Math.PI / 180;
+interface Posed { pose: Pose; blend: number; ik: number }
+
+const GUARD = P({ lt: 22, lk: 24, rt: -20, rk: 22, rf: -4, lean: 9, curl: 6, head: -6, la: 62, le: 82, ra: 24, re: 96, lo: 14, ro: 14 });
+/** Ausholen, Treffer, Nachschwingen */
+const SWINGS: Record<Move, [Pose, Pose, number]> = {
+  jab: [{ ...GUARD, twist: -18, la: 20, le: 110 }, { ...GUARD, twist: -34, lean: 15, la: 104, le: 6, lo: 0, lt: 34, lk: 30 }, 0.33],
+  cross: [{ ...GUARD, twist: -10, ra: 0, re: 118 }, { ...GUARD, twist: 36, lean: 20, ra: 110, re: 4, ro: 0, rt: -34, rk: 16, rf: -18 }, 0.34],
+  kick: [{ ...GUARD, rt: 64, rk: 96, lt: 2, lk: 10, lean: -6 }, { ...GUARD, rt: 92, rk: 6, rf: 14, lt: -8, lk: 8, lean: -26, head: 16, la: 20, ra: -24, re: 40 }, 0.37],
+  heavy: [{ ...GUARD, twist: -32, lean: 2, ra: -74, re: 104, ro: 30, lt: 34, lk: 50, rt: -6, rk: 54 }, { ...GUARD, twist: 46, lean: 34, head: -22, ra: 128, re: 6, ro: -4, la: -40, le: 60, lt: 56, lk: 50, rt: -46, rk: 12, rf: -26 }, 0.47],
+  takedown: [{ ...GUARD, lean: 14, la: 96, le: 40, ra: 92, re: 50 }, { ...GUARD, lean: 30, curl: 14, la: 70, le: 96, ra: 66, re: 104, lt: 40, lk: 62, rt: -16, rk: 60 }, 0.35],
+  baton: [{ ...GUARD, twist: -24, ra: 166, re: 60, lean: -6 }, { ...GUARD, twist: 30, ra: 70, re: 8, lean: 26, lt: 44, lk: 40, rt: -32 }, 0.46],
+  bash: [{ ...GUARD, twist: 10, lean: -2, lt: 30, lk: 44, rt: -10, rk: 50 }, { ...GUARD, twist: -14, lean: 30, lt: 56, lk: 46, rt: -44, rk: 12, rf: -22 }, 0.4],
+};
+
+function basePose(p: Actor, time: number): Posed {
   const v = Math.abs(p.vx);
   switch (p.state) {
     case 'ground': {
@@ -100,6 +130,16 @@ export function poseFor(p: Player, time: number): { pose: Pose; blend: number; i
         ? seq([[0, IDLE], [0.16, low], [0.42, { ...low, lean: 44 }], [0.82, up], [0.93, up], [1, IDLE]], k)
         : seq([[0, IDLE], [0.18, grip], [0.36, grip], [0.62, pull], [0.8, pull], [1, IDLE]], k);
       return { pose: { ...pose, curl: pose.curl + (k > 0.15 && k < 0.8 ? sh : 0) }, blend: 26, ik: 0 };
+    }
+    case 'melee': {
+      const [wind, hit, at] = SWINGS[p.move], k = c01(p.t / p.moveTime);
+      return { pose: seq([[0, GUARD], [at * 0.72, wind], [at, hit], [Math.min(0.9, at + 0.24), hit], [1, GUARD]], k), blend: 60, ik: 0 };
+    }
+    case 'hurt': return { pose: P({ lean: -24, curl: -8, head: 18, twist: 20, lt: 30, lk: 28, rt: -26, rk: 40, la: 54, le: 30, ra: -20, re: 50, lo: 34, ro: 30 }), blend: 34, ik: 0 };
+    case 'dead': {
+      const k = c01(p.t / 0.62), fall = P({ lean: -10, curl: -6, head: 14, lt: 26, lk: 44, rt: 6, rk: 30, la: 60, le: 30, ra: 40, re: 30, lo: 50, ro: 46 });
+      const lie = P({ lean: -2, curl: 0, head: 8, lt: 16, lk: 28, rt: -4, rk: 6, la: -6, le: 8, ra: -10, re: 14, lo: 34, ro: 30 });
+      return { pose: { ...mix(fall, lie, sm(k)), roll: -88 * k * k - 0.01 }, blend: 24, ik: 0 };
     }
     case 'use': return { pose: P({ ...IDLE, yaw: 62, head: 10, la: 22, le: 70, ra: 26, re: 76, curl: 8 }), blend: 9, ik: 0 };
     default: return { pose: FALL, blend: 10, ik: 0 };

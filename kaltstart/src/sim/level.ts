@@ -1,3 +1,5 @@
+import type { GuardSpec } from './guard';
+
 /** Kollisionswelt in Metern. x nach rechts, y nach oben, Spielebene bei z = 0. */
 export interface Solid {
   id: string;
@@ -19,9 +21,21 @@ export const L = {
   shard: { x: 21.6, y: 5.2 },
   locker: { x: 25, y: 5.2 },
   chip: { x: 25.4, y: 0 },
-  exit: 33.8,
-  left: -20, right: 37,
+  // Wachzone
+  zone: 38.5,
+  cover: { x0: 41, x1: 42.3, h: 1.05 },
+  ramp: { x0: 50.5, x1: 57, y0: 1.1, h: 2.6 },
+  gantry: { x0: 42.7, x1: 58.2, y0: 6.1, y: 6.4 },
+  cover2: { x0: 62.4, x1: 63.7, h: 1.05 },
+  exit: 71.5,
+  left: -20, right: 75,
 };
+
+export const GUARDS: GuardSpec[] = [
+  { kind: 'gun', a: 43.9, b: 49.2, lo: 42.7, hi: 50.1, y: 0 },
+  { kind: 'gun', a: 51.6, b: 56, lo: 50.9, hi: 56.6, y: L.ramp.h },
+  { kind: 'shield', a: 64.8, b: 69.5, lo: 64.05, hi: 70, y: 0 },
+];
 
 export function makeSolids(): Solid[] {
   const c = L.crate, d = L.duct, k = L.container, w = L.wall, s = L.catwalk;
@@ -35,6 +49,10 @@ export function makeSolids(): Solid[] {
     { id: 'container', x0: k.x0, y0: 0, x1: k.x1, y1: k.h },
     { id: 'shutter', x0: w.x0 + 0.25, y0: 0, x1: w.x1 - 0.25, y1: w.door, grab: false },
     { id: 'lintel', x0: w.x0, y0: w.door, x1: w.x1, y1: s.y0, grab: false },
+    { id: 'cover', x0: L.cover.x0, y0: 0, x1: L.cover.x1, y1: L.cover.h },
+    { id: 'ramp', x0: L.ramp.x0, y0: L.ramp.y0, x1: L.ramp.x1, y1: L.ramp.h },
+    { id: 'gantry', x0: L.gantry.x0, y0: L.gantry.y0, x1: L.gantry.x1, y1: L.gantry.y },
+    { id: 'cover2', x0: L.cover2.x0, y0: 0, x1: L.cover2.x1, y1: L.cover2.h },
     { id: 'catwalk', x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y },
   ];
 }

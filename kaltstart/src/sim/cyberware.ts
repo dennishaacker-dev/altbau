@@ -16,13 +16,13 @@ export interface Implant {
 export const IMPLANTS: Record<ImplantId, Implant> = {
   legs: {
     id: 'legs', name: 'Beinservos', slot: 'beine', load: 2, cost: 1,
-    text: 'Hydraulische Sprungverstärker. Erreicht Stege und Schächte, die sonst zu hoch liegen.',
-    use: 'Sprung gedrückt halten',
+    text: 'Hydraulische Sprungverstärker. Erreicht hohe Stege und macht Rollen zum Hechtsprung.',
+    use: 'Sprung oder Rolle gedrückt halten (1 Energie)',
   },
   arm: {
     id: 'arm', name: 'Kraftarm', slot: 'arme', load: 2, cost: 2,
-    text: 'Industrieller Lastarm. Stemmt Rolltore auf und reißt verschweißte Türen heraus.',
-    use: 'An Toren und Spinden einsetzen',
+    text: 'Industrieller Lastarm. Stemmt Rolltore auf und zertrümmert Schilde.',
+    use: 'Tore aufstemmen (2 Energie), Schlag gedrückt halten (1 Energie)',
   },
 };
 
@@ -60,9 +60,10 @@ export class Cyberware {
 
   canUse(id: ImplantId) { return this.has(id) && this.energy >= IMPLANTS[id].cost; }
 
-  spend(id: ImplantId) {
-    if (!this.canUse(id)) return false;
-    this.energy -= IMPLANTS[id].cost;
+  /** `cost` überschreibt den Standardpreis, etwa für den schweren Schlag */
+  spend(id: ImplantId, cost = IMPLANTS[id].cost) {
+    if (!this.has(id) || this.energy < cost) return false;
+    this.energy -= cost;
     return true;
   }
 

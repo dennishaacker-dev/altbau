@@ -107,6 +107,20 @@ export class Fx {
     return m;
   }
 
+  private tracers = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), 24);
+  private m4 = new THREE.Matrix4(); private tmp = new THREE.Object3D(); private tc = new THREE.Color();
+  /** Leuchtspuren und Ziellinien der Wachen: [x, y, Winkel, Länge, Dicke, r, g, b] */
+  lines(list: number[][]) {
+    if (!this.tracers.parent) { this.tracers.frustumCulled = false; this.tracers.renderOrder = 2; this.group.add(this.tracers); }
+    for (let i = 0; i < 24; i++) {
+      const l = list[i];
+      if (!l) { this.tracers.setMatrixAt(i, this.m4.makeScale(0, 0, 0)); continue; }
+      const o = this.tmp; o.position.set(l[0], l[1], 0.12); o.rotation.set(0, 0, l[2]); o.scale.set(l[3], l[4], 1); o.updateMatrix();
+      this.tracers.setMatrixAt(i, o.matrix); this.tracers.setColorAt(i, this.tc.setRGB(l[5], l[6], l[7]));
+    }
+    this.tracers.instanceMatrix.needsUpdate = true; if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true;
+  }
+
   emit(n: number, x: number, y: number, spread: number, vx: number, vy: number, rnd: number, color: THREE.Color, life: number, g = 9) {
     for (let i = 0; i < n && this.parts.length < 260; i++) {
       const q = () => Math.random() - 0.5;

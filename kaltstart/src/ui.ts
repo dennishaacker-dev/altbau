@@ -1,5 +1,6 @@
 import { IMPLANTS, SLOTS, type ImplantId } from './sim/cyberware';
 import type { Find, Game } from './sim/game';
+import { T } from './sim/player';
 import type { Input } from './input';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -28,9 +29,9 @@ export class Ui {
     if (!s) { this.set('panel', ''); return; }
     const k = (b: Parameters<Input['label']>[0]) => `<kbd>${input.label(b)}</kbd>`, pad = input.device === 'pad', touch = input.device === 'touch'; // TOUCH: nur `touch`
     if (s === 'title' || s === 'pause') {
-      const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">Sektor 7, Wartungshof. Finde einen Weg zum Aufzug.</p>
-        ${touch ? '<p class="sub">Links laufen, nach unten ducken. A springen, B rollen, X benutzen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
-        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken, loslassen</span><kbd>${input.label('use')}</kbd><span>Benutzen</span></div>`}
+      const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">Sektor 7, Wartungshof. Finde einen Weg durch die Wachzone zum Aufzug.</p>
+        ${touch ? '<p class="sub">Links laufen, nach unten ducken. A springen, B rollen, X benutzen, Y schlagen, R schießen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
+        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken, loslassen</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span></div>`}
         <button class="go">${s === 'title' ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
       if (this.set('panel', html)) this.bind('.go', () => this.onGo());
     } else if (s === 'dock') {
@@ -39,7 +40,7 @@ export class Ui {
         <div class="load"><span>Belastung ${c.load} von ${c.capacity}</span><div>${Array.from({ length: c.capacity }, (_, i) => `<i class="${i < c.load ? 'f' : ''}"></i>`).join('')}</div></div>
         ${SLOTS.map(sl => {
           const im = Object.values(IMPLANTS).find(i => i.slot === sl.id);
-          return im ? `<button class="slot ${im.id === this.sel ? 'sel' : ''}" data-id="${im.id}"><span class="s">${sl.name}</span><span>${im.name}</span><span class="${c.has(im.id) ? 'on' : 's'}">${c.has(im.id) ? 'aktiv' : `Last ${im.load}`}</span><p>${im.text}<br>${im.use}, ${im.cost} Energie</p></button>`
+          return im ? `<button class="slot ${im.id === this.sel ? 'sel' : ''}" data-id="${im.id}"><span class="s">${sl.name}</span><span>${im.name}</span><span class="${c.has(im.id) ? 'on' : 's'}">${c.has(im.id) ? 'aktiv' : `Last ${im.load}`}</span><p>${im.text}<br>${im.use}</p></button>`
             : `<div class="slot empty"><span>${sl.name}</span><span>kein Modul</span></div>`;
         }).join('')}
         <p class="note">${this.note}</p>${touch ? '<button class="go">Fertig</button>' : `<p class="foot">${k('jump')}ein- oder ausbauen &nbsp; ${k('roll')}fertig</p>`}</div>`;
@@ -48,7 +49,7 @@ export class Ui {
       document.querySelectorAll<HTMLElement>('.slot[data-id]').forEach(e => e.onclick = () => { this.sel = e.dataset.id as ImplantId; this.onPick(this.sel); });
     } else {
       const m = Math.floor(g.time / 60), sec = Math.floor(g.time % 60).toString().padStart(2, '0');
-      const html = `<div class="box"><h2>Wartungshof verlassen</h2><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
+      const html = `<div class="box"><h2>Wartungshof verlassen</h2><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Wachen ausgeschaltet</span><span>${g.kills} von ${g.guards.length}</span></li><li><span>Entdeckt worden</span><span>${g.spotted ? `${g.spotted}-mal` : 'nie'}</span></li><li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
         <button class="go">Noch einmal${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
       if (this.set('panel', html)) this.bind('.go', () => this.onGo());
     }
@@ -62,7 +63,19 @@ export class Ui {
     this.set('mods', [...c.installed].map(id => `<span class="${id}">${IMPLANTS[id].name}</span>`).join(' + '));
     const p = this.screen ? null : g.prompt, el = $('prompt');
     el.style.display = p ? 'block' : 'none';
-    if (p) { this.set('prompt', (p.ok ? `<kbd>${input.label('use')}</kbd>` : '') + p.text); el.className = p.ok ? '' : 'no'; const [x, y] = place(p.x, p.y); el.style.left = `${x}px`; el.style.top = `${y}px`; }
+    if (p) { this.set('prompt', (p.ok ? `<kbd>${input.label(p.btn ?? 'use')}</kbd>` : '') + p.text); el.className = p.ok ? '' : 'no'; const [x, y] = place(p.x, p.y); el.style.left = `${x}px`; el.style.top = `${y}px`; }
+    const pl = g.player;
+    this.set('vit', Array.from({ length: T.hp }, (_, i) => `<i class="${i < pl.hp ? 'f' : ''}"></i>`).join(''));
+    $('vit').classList.toggle('low', pl.hp === 1);
+    this.set('ammo', pl.reloadT > 0 ? '<span>lädt nach</span>' : Array.from({ length: T.mag }, (_, i) => `<i class="${i < pl.mag ? 'f' : ''}"></i>`).join(''));
+    // Fragezeichen und Ausrufezeichen über den Wachen
+    const near = this.screen ? [] : g.guards.filter(w => w.alive && Math.abs(w.x - pl.x) < 16);
+    this.set('marks', near.map(() => '<b></b>').join(''));
+    near.forEach((w, n) => {
+      const b = $('marks').children[n] as HTMLElement, [mx, my] = place(w.x, w.y + 2.25), s = w.mode === 'fight' ? '!' : w.mode === 'suspect' ? '?' : w.see > 0.03 ? '·' : '';
+      if (b.textContent !== s) b.textContent = s;
+      b.className = w.mode === 'fight' ? 'red' : ''; b.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%)`; b.style.opacity = `${w.mode === 'patrol' ? 0.3 + w.see * 2 : 1}`;
+    });
     const on = g.messageT > 0 && !this.screen; $('msg').style.opacity = on ? '1' : '0'; if (on) this.set('msg', g.message);
   }
 }

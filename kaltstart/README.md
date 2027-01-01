@@ -19,6 +19,8 @@ npm run build    # alles in einer einzigen dist/index.html
 | Rollen | B / RB | Umschalt |
 | Ducken, Kante loslassen | nach unten | S |
 | Benutzen | X | E |
+| Schlagen, von hinten ausschalten | Y | J |
+| Schießen | RT | L oder F |
 | Pause | Menü | Esc |
 
 ## Cyberware
@@ -26,6 +28,13 @@ npm run build    # alles in einer einzigen dist/index.html
 - **Belastung** begrenzt, was gleichzeitig eingebaut ist (anfangs 3, jedes Modul kostet 2).
 - **Energie** begrenzt, wie oft man ein Modul einsetzt. Sie lädt sich am Boden auf.
 - Beinservos: Sprungtaste halten, kostet 1 Energie. Kraftarm: Tore und Spinde, kostet 2.
+- Im Kampf: Rolle halten zündet mit Beinservos einen Hechtsprung (1), Schlag halten mit Kraftarm einen schweren Hieb, der Schilde zerbricht (1).
+
+## Wachen
+
+- **Schütze:** entdeckt auf Sicht oder durch Lärm, zielt sichtbar mit roter Linie, schießt dann zweimal. Rollen oder hinter Kisten ducken.
+- **Schildträger:** blockt von vorn alles außer dem schweren Hieb. Nach seinem Stoß ist er kurz offen, von hinten immer verwundbar.
+- Ahnungslose Wachen fallen von hinten lautlos. Posten und Verhalten: `GUARDS` in `src/sim/level.ts`, `src/sim/guard.ts`.
 
 ## Aufbau
 
@@ -37,7 +46,7 @@ npm run build    # alles in einer einzigen dist/index.html
 ## Prüfen
 
 ```sh
-npm test                          # Spiellogik, u. a. welche Wege ohne Implantat gesperrt sind
+npm test                          # Spiellogik: Wege, Implantate, Kampf, Wachen
 npm run build
 node scripts/playthrough.cjs      # kompletter Durchlauf mit simuliertem Gamepad (braucht Playwright)
 node scripts/shoot.cjs shots      # Bildschirmfotos aller Stationen

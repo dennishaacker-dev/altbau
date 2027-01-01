@@ -1,3 +1,4 @@
+import type { Actor, Move, State } from './actor';
 import type { Cyberware } from './cyberware';
 import type { Solid } from './level';
 
@@ -8,13 +9,18 @@ export interface Intent {
   jumpPressed: boolean;
   rollPressed: boolean;
   usePressed: boolean;
+  roll: boolean;
+  melee: boolean;
+  meleePressed: boolean;
+  shootPressed: boolean;
 }
-export const idle = (): Intent => ({ x: 0, y: 0, jump: false, jumpPressed: false, rollPressed: false, usePressed: false });
+export const idle = (): Intent => ({ x: 0, y: 0, jump: false, jumpPressed: false, rollPressed: false, usePressed: false, roll: false, melee: false, meleePressed: false, shootPressed: false });
 
-export type State = 'ground' | 'air' | 'roll' | 'hang' | 'climb' | 'land' | 'force' | 'use' | 'gone';
 export type GameEvent =
   | 'jump' | 'servo' | 'land' | 'hardland' | 'step' | 'roll' | 'grab' | 'climb'
-  | 'force' | 'forced' | 'pickup' | 'denied' | 'respawn' | 'dock' | 'exit' | 'empty';
+  | 'force' | 'forced' | 'pickup' | 'denied' | 'respawn' | 'dock' | 'exit' | 'empty'
+  | 'shoot' | 'reload' | 'dry' | 'swing' | 'heavy' | 'dash' | 'hit' | 'clank' | 'break' | 'kill' | 'takedown'
+  | 'gshoot' | 'gaim' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint';
 
 export const T = {
   hw: 0.3, h: 1.75, hLow: 0.92,
@@ -26,13 +32,22 @@ export const T = {
   hand: 1.9,
   roll: 0.52, rollV: 7.1,
   climb: 0.72, land: 0.34,
+  hp: 3, mag: 6, reload: 1.25, shotGap: 0.24, drawn: 1.1, aimWalk: 2.7,
 };
 
 const approach = (a: number, b: number, d: number) => (a < b ? Math.min(b, a + d) : Math.max(b, a - d));
 const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
-export class Player {
+/** Dauer, Trefferzeitpunkt, Reichweite, Schaden, Vorwärtsschub */
+export const MOVES: Record<'jab' | 'cross' | 'kick' | 'heavy', { time: number; at: number; reach: number; dmg: number; lunge: number }> = {
+  jab: { time: 0.3, at: 0.1, reach: 1.15, dmg: 1, lunge: 3 },
+  cross: { time: 0.32, at: 0.11, reach: 1.15, dmg: 1, lunge: 3 },
+  kick: { time: 0.46, at: 0.17, reach: 1.4, dmg: 1, lunge: 3.6 },
+  heavy: { time: 0.66, at: 0.3, reach: 1.55, dmg: 4, lunge: 6 },
+};
+
+export class Player implements Actor {
   x: number; y: number;
   prevX: number; prevY: number;
   vx = 0; vy = 0;
@@ -43,6 +58,25 @@ export class Player {
   travel = 0;       // zurückgelegte Strecke, treibt den Laufzyklus
   servoT = 99;      // Zeit seit letztem Servosprung
   ledge = { x: 0, y: 0 };
+  // Kampf
+  hp = T.hp;
+  mag = T.mag;
+  reloadT = 0;
+  drawnT = 0;
+  aimA = 0;
+  shotT = 99;
+  hitT = 99;
+  move: Move = 'jab';
+  moveTime = 0.3;
+  /** Für genau einen Schritt gesetzt, wenn ein Schlag trifft bzw. ein Schuss fällt */
+  strike: keyof typeof MOVES | null = null;
+  fired = false;
+  dashT = 99;
+  private struck = false;
+  private combo = 0;
+  private comboT = 9;
+  private wantMelee = 9;
+  private rollTried = false;
   forceTime = 1;
   forceKind = '';
   events: GameEvent[] = [];
@@ -64,6 +98,10 @@ export class Player {
   }
 
   get grounded() { return this.state !== 'air' && this.state !== 'hang' && this.state !== 'climb' && this.state !== 'gone'; }
+  get alive() { return this.state !== 'dead'; }
+  get aiming() { return this.drawnT > 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'land'); }
+  /** Unverwundbar in der Mitte der Rolle */
+  get evading() { return (this.state === 'roll' && this.t > 0.03 && this.t < 0.44) || this.state === 'gone'; }
   get h() { return this.low || this.state === 'roll' ? T.hLow : T.h; }
 
   set(s: State) { this.state = s; this.t = 0; }
@@ -133,10 +171,45 @@ export class Player {
     this.events.push('force');
   }
 
+  private startMelee(m: 'jab' | 'cross' | 'kick') {
+    this.move = m; this.moveTime = MOVES[m].time; this.struck = false; this.wantMelee = 9;
+    this.drawnT = 0; this.low = false;
+    this.vx = this.face * Math.max(MOVES[m].lunge, Math.min(4.5, Math.abs(this.vx)));
+    this.set('melee'); this.events.push('swing');
+  }
+  startTakedown(face: 1 | -1) {
+    this.move = 'takedown'; this.moveTime = 0.8; this.struck = true; this.wantMelee = 9; this.face = face;
+    this.vx = 0; this.drawnT = 0; this.low = false; this.set('melee');
+  }
+  hurt(dmg: number, dir: number) {
+    if (!this.alive || this.evading) return false;
+    this.hp -= dmg; this.hitT = 0;
+    const midair = !this.grounded;
+    this.vx = dir * 3.4;
+    if (this.hp <= 0) { this.low = false; this.vx = dir * 2.6; this.vy = 0; this.set('dead'); this.events.push('die'); return true; }
+    this.events.push('hurt');
+    if (midair) { this.noGrab = 0.3; this.peak = this.y; if (this.state !== 'air') { this.vy = 0; this.servoTried = true; this.airT = 1; this.set('air'); } }
+    else if (!this.low) this.set('hurt');
+    return true;
+  }
+  private gun(dt: number, i: Intent) {
+    this.fired = false;
+    this.shotT += dt; this.drawnT -= dt;
+    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.mag = T.mag; }
+    const ok = this.state === 'ground' || this.state === 'air' || this.state === 'land';
+    if (!i.shootPressed || !ok || this.shotT < T.shotGap) return;
+    if (this.reloadT > 0) { this.events.push('dry'); return; }
+    this.fired = true; this.shotT = 0; this.drawnT = T.drawn;
+    if (--this.mag <= 0) { this.reloadT = T.reload; this.events.push('reload'); }
+  }
+
   step(dt: number, i: Intent) {
     this.prevX = this.x; this.prevY = this.y;
     this.t += dt;
     this.servoT += dt; this.sinceJump += dt; this.buffered += dt; this.noGrab -= dt;
+    this.hitT += dt; this.dashT += dt; this.comboT += dt; this.wantMelee += dt; this.strike = null;
+    if (i.meleePressed) this.wantMelee = 0;
+    this.gun(dt, i);
     if (i.jumpPressed) this.buffered = 0;
     if (this.grounded) { this.cyber.recharge(dt); this.sinceGround = 0; } else this.sinceGround += dt;
     const ax = Math.abs(i.x) < 0.2 ? 0 : i.x;
@@ -146,7 +219,7 @@ export class Player {
         const wantLow = i.y < -0.5;
         if (wantLow) this.low = true;
         else if (this.low && this.canStand()) this.low = false;
-        const target = ax * (this.low ? T.crawl : T.run);
+        const target = ax * (this.low ? T.crawl : this.aiming ? T.aimWalk : T.run);
         const rate = ax === 0 ? T.dec : Math.sign(target) !== Math.sign(this.vx) && this.vx !== 0 ? T.turn : T.acc;
         this.vx = approach(this.vx, target, rate * dt);
         if (ax !== 0) this.face = ax > 0 ? 1 : -1;
@@ -156,6 +229,7 @@ export class Player {
         this.travel += Math.abs(this.x - ox);
         if (Math.floor(before / 1.5) !== Math.floor(this.travel / 1.5)) this.events.push('step');
         if (i.rollPressed) { this.beginRoll(ax); break; }
+        if (this.wantMelee < 0.12 && this.canStand()) { this.startMelee(this.comboT < 0.4 ? (['jab', 'cross', 'kick'] as const)[this.combo % 3] : ((this.combo = 0), 'jab')); break; }
         if (this.buffered < T.buffer && (!this.low || this.canStand())) { this.jump(); break; }
         if (!this.onFloor()) { this.peak = this.y; this.airT = 0; this.servoTried = true; this.vy = 0; this.set('air'); break; }
         if (this.t > 0.2 && Math.abs(this.vx) < 7) this.markSafe();
@@ -163,7 +237,12 @@ export class Player {
       }
       case 'roll': {
         const k = clamp01(this.t / T.roll);
-        this.vx = this.face * (T.rollV - 2.2 * k);
+        // Beinservos: Taste halten macht aus der Rolle einen Hechtsprung
+        if (!this.rollTried && this.t > 0.1 && i.roll && this.cyber.has('legs')) {
+          this.rollTried = true;
+          if (this.cyber.spend('legs')) { this.dashT = 0; this.servoT = 0; this.events.push('dash'); } else this.events.push('empty');
+        }
+        this.vx = this.face * (T.rollV - 2.2 * k + (this.dashT < 0.5 ? 5 : 0));
         this.moveX(this.vx * dt);
         if (!this.onFloor()) { this.low = false; this.peak = this.y; this.vy = 0; this.airT = 0; this.servoTried = true; this.set('air'); break; }
         if (this.buffered < T.buffer && this.t > 0.2 && this.canStand()) { this.jump(); break; }
@@ -229,6 +308,32 @@ export class Player {
       case 'force':
         if (this.t >= this.forceTime) { this.set('ground'); this.events.push('forced'); }
         break;
+      case 'melee': {
+        if (this.move !== 'takedown') {
+          // Kraftarm: Taste halten macht aus dem Schlag einen schweren Hieb
+          if (this.move !== 'heavy' && !this.struck && this.t > 0.08 && i.melee && this.combo % 3 === 0 && this.cyber.has('arm')) {
+            if (this.cyber.spend('arm', 1)) { this.move = 'heavy'; this.moveTime = MOVES.heavy.time; this.events.push('heavy'); }
+            else { this.events.push('empty'); this.combo = 3; }
+          }
+          const m = MOVES[this.move as keyof typeof MOVES];
+          if (this.move === 'heavy' && this.t > 0.2 && this.t < m.at) this.vx = this.face * m.lunge;
+          if (!this.struck && this.t >= m.at) { this.struck = true; this.strike = this.move as keyof typeof MOVES; }
+        }
+        this.vx = approach(this.vx, 0, 13 * dt);
+        this.moveX(this.vx * dt);
+        if (!this.onFloor()) { this.peak = this.y; this.vy = 0; this.airT = 1; this.servoTried = true; this.set('air'); break; }
+        if (i.rollPressed && this.struck && this.move !== 'takedown') { this.beginRoll(ax); break; }
+        if (this.t >= this.moveTime) { this.combo = this.move === 'heavy' ? 0 : this.combo + 1; this.comboT = 0; this.set('ground'); }
+        break;
+      }
+      case 'hurt':
+      case 'dead': {
+        this.vx = approach(this.vx, 0, 11 * dt);
+        this.moveX(this.vx * dt);
+        if (!this.onFloor()) { this.vy = Math.max(-T.vMax, this.vy - T.gDown * dt); this.moveY(this.vy * dt); }
+        if (this.state === 'hurt' && this.t > 0.3) this.set('ground');
+        break;
+      }
       case 'use':
       case 'gone':
         this.vx = 0;
@@ -239,6 +344,7 @@ export class Player {
   private beginRoll(ax: number, free = false) {
     if (ax !== 0) this.face = ax > 0 ? 1 : -1;
     this.low = false;
+    this.drawnT = 0; this.rollTried = free;
     this.set('roll');
     if (!free) this.events.push('roll');
   }
@@ -251,7 +357,7 @@ export class Player {
 
   respawn() {
     this.x = this.prevX = this.safe.x; this.y = this.prevY = this.safe.y;
-    this.vx = this.vy = 0; this.low = false;
+    this.vx = this.vy = 0; this.low = false; this.drawnT = 0;
     this.set('ground');
   }
 }

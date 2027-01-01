@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { Game } from '../src/sim/game';
+import { L } from '../src/sim/level';
+import { idle, type Intent } from '../src/sim/player';
+
+const at = (g: Game, x: number, y = 0) => { const p = g.player; p.x = p.prevX = x; p.y = p.prevY = y; p.vx = p.vy = 0; p.set('ground'); g.checkpoint = { x: L.zone + 0.2, y: 0 }; };
+function run(g: Game, sec: number, ctl: (i: Intent, n: number) => void, until: () => boolean = () => false) {
+  for (let n = 0; n < sec * 120; n++) { const i = idle(); ctl(i, n); g.step(i); if (until()) return true; }
+  return false;
+}
+/** Wache einfrieren, Blickrichtung festlegen */
+const post = (g: Game, k: number, x: number, face: 1 | -1) => { const w = g.guards[k]; w.x = w.prevX = x; w.face = face; (w as unknown as { wait: number }).wait = 99; return w; };
+const fists = (i: Intent, n: number) => { i.meleePressed = n % 20 === 0; };
+
+describe('Kampf', () => {
+  it('Wache entdeckt den Spieler und tötet ihn, wenn er stehen bleibt; danach Kontrollpunkt', () => {
+    const g = new Game(); at(g, 44.5); post(g, 0, 49, -1);
+    expect(run(g, 12, () => {}, () => g.player.state === 'dead')).toBe(true);
+    expect(g.spotted).toBeGreaterThan(0);
+    expect(run(g, 4, () => {}, () => g.player.alive)).toBe(true);
+    expect(g.player.x).toBeCloseTo(L.zone + 0.2); expect(g.player.hp).toBe(3); expect(g.guards[0].mode).toBe('patrol');
+  });
+  it('geduckt hinter der Deckung bleibt man unentdeckt', () => {
+    const g = new Game(); at(g, L.cover.x0 - 0.4);
+    run(g, 20, i => { i.y = -1; });
+    expect(g.spotted).toBe(0); expect(g.player.hp).toBe(3);
+  });
+  it('von hinten lautlos ausschalten', () => {
+    const g = new Game(); at(g, 45); const w = post(g, 0, 46, 1);
+    run(g, 0.5, (i, n) => { i.meleePressed = n === 3; });
+    expect(w.alive).toBe(false); expect(g.spotted).toBe(0); expect(g.kills).toBe(1);
+  });
+  it('Pistole erledigt eine Wache', () => {
+    const g = new Game(); at(g, 44.5); const w = post(g, 0, 48, 1);
+    expect(run(g, 3, (i, n) => { i.shootPressed = n % 32 === 0; }, () => !w.alive)).toBe(true);
+  });
+  it('Magazin leert sich und lädt nach', () => {
+    const g = new Game(); at(g, 30);
+    run(g, 2, (i, n) => { i.shootPressed = n % 32 === 0; }, () => g.player.reloadT > 0);
+    expect(g.player.mag).toBe(0); run(g, 1.4, () => {}); expect(g.player.mag).toBe(6);
+  });
+  it('Schild blockt Kugeln und Fäuste von vorn, nicht den Kraftarm', () => {
+    const g = new Game(); at(g, 65.2); const w = post(g, 2, 66.1, -1), hp = w.hp;
+    g.step({ ...idle(), shootPressed: true }); run(g, 0.1, () => {});
+    expect(w.hp).toBe(hp);
+    const h = new Game(); at(h, 65.2); const v = post(h, 2, 66.1, -1); h.cyber.toggle('arm');
+    run(h, 0.5, (i, n) => { i.meleePressed = n === 1; i.melee = true; });
+    expect(v.shield).toBe(false); expect(h.cyber.energy).toBeLessThan(3);
+  });
+  it('Nahkampfserie besiegt eine Wache', () => {
+    const g = new Game(); at(g, 46); const w = post(g, 0, 46.9, -1);
+    expect(run(g, 6, (i, n) => { fists(i, n); i.x = w.x > g.player.x + 1 ? 1 : 0; }, () => !w.alive)).toBe(true);
+  });
+  it('Rolle weicht Kugeln aus', () => {
+    const g = new Game(); at(g, 46); g.step({ ...idle(), rollPressed: true, x: 1 }); run(g, 0.1, () => {});
+    g.bullets.push({ x: g.player.x + 0.5, y: 0.5, vx: -21, vy: 0, mine: false, life: 1 });
+    run(g, 0.15, () => {}); expect(g.player.hp).toBe(3);
+  });
+  it('Steg über der Wachzone: nur mit Beinservos von der Kiste aus', () => {
+    const go = (legs: boolean) => { const g = new Game(); at(g, 41.9, L.cover.h); if (legs) g.cyber.toggle('legs'); g.guards.forEach(w => w.die(1));
+      return run(g, 8, (i, n) => { const k = n % 150; i.x = k > 30 ? 1 : 0; i.jump = k < 100; i.jumpPressed = k === 0; }, () => g.player.y > 6.3 && g.player.state === 'ground'); };
+    expect(go(false)).toBe(false); expect(go(true)).toBe(true);
+  });
+  it('Schleichweg unter der Rampe führt unentdeckt am zweiten Posten vorbei', () => {
+    const g = new Game(); at(g, 49.6); g.guards[0].die(1);
+    expect(run(g, 15, i => { i.x = 1; i.y = -1; }, () => g.player.x > 58.5)).toBe(true);
+    expect(g.spotted).toBe(0);
+  });
+});

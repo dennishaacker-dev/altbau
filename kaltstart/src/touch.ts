@@ -16,7 +16,8 @@ export function initTouch(input: Input, onLayout: () => void, unlockAudio: () =>
   el.id = 'touch';
   el.innerHTML = `<div id="zone"><div id="ring"><i></i></div></div>
     <button data-b="use" aria-label="Benutzen">X</button><button data-b="roll" aria-label="Rollen">B</button>
-    <button data-b="jump" aria-label="Springen">A</button><button data-b="menu" aria-label="Pause">II</button>`;
+    <button data-b="jump" aria-label="Springen">A</button><button data-b="melee" aria-label="Schlagen">Y</button>
+    <button data-b="shoot" aria-label="Schießen">R</button><button data-b="menu" aria-label="Pause">II</button>`;
   document.body.append(el);
   const zone = el.querySelector<HTMLElement>('#zone')!, ring = el.querySelector<HTMLElement>('#ring')!, knob = ring.querySelector<HTMLElement>('i')!;
   const v = input.virtual, R = 46;

@@ -4,7 +4,7 @@ const out = process.argv[2] || 'shots'; const only = process.argv[3];
 const at = (x, y = 0, o = {}) => ({ x, y, ...o });
 const SCENES = {
   title: null, start: at(-16), duct: at(-8.2), mid: at(-1.2), cont: at(3, 2.6), pit: at(8), dock: at(14.6, 0, { dock: 1 }),
-  wall: at(17.2, 0, { arm: 1 }), cat: at(23.5, 5.2, { legs: 1 }), chamber: at(23.5, 0, { arm: 1 }), exit: at(32),
+  wall: at(17.2, 0, { arm: 1 }), cat: at(23.5, 5.2, { legs: 1 }), chamber: at(23.5, 0, { arm: 1 }), gate: at(36.5), guard: at(41.0, 0, { low: 1 }), ramp: at(49, 0, { fight: 1 }), tunnel: at(53, 0, { low: 1 }), shield: at(64.3, 0, { arm: 1, fight: 1 }), gantry: at(50, 6.4, { legs: 1 }), exit: at(70.3),
 };
 (async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -19,7 +19,8 @@ const SCENES = {
     await p.evaluate(s => {
       const k = __ks; if (!s) { k.frame(0.03); return; }
       if (k.ui.screen === 'dock') k.ui.onLeave(); k.ui.screen = null; const q = k.game.player;
-      q.x = q.prevX = s.x; q.y = q.prevY = s.y; q.vx = q.vy = 0; q.set('ground');
+      q.x = q.prevX = s.x; q.y = q.prevY = s.y; q.vx = q.vy = 0; q.set('ground'); q.low = !!s.low; k.virt = s.low ? -1 : 0; k.input.virtual.y = k.virt;
+      if (s.fight) { q.drawnT = 9; q.shotT = 0.05; for (const g of k.game.guards) { g.mode = 'fight'; g.see = 1; g.lastX = s.x; } }
       k.game.cyber.installed = new Set([s.arm && 'arm', s.legs && 'legs'].filter(Boolean));
       if (s.dock) { k.game.docked = true; q.set('use'); k.onEvent('dock'); }
       k.look.set(s.x + 1.3, s.y + 2.95, 0);

@@ -1,4 +1,4 @@
-import type { Actor, Move, State } from './actor';
+import { RUSH, type Actor, type Move, type State } from './actor';
 import { wallAt } from './level';
 import type { Player } from './player';
 
@@ -10,7 +10,7 @@ export interface GuardWorld {
   shoot(g: Guard, angle: number): void;
   strike(g: Guard, reach: number): void;
   shout(g: Guard): void;
-  emit(e: 'huh' | 'alert' | 'gaim' | 'swing' | 'cover' | 'lock'): void;
+  emit(e: 'huh' | 'alert' | 'gaim' | 'swing' | 'cover' | 'lock' | 'rush' | 'slam'): void;
 }
 export interface GuardSpec { kind: 'gun' | 'shield'; a: number; b: number; lo: number; hi: number; y: number }
 
@@ -21,6 +21,8 @@ export const G = {
   aim: 0.95, again: 0.75, lock: 0.3, burst: 2, lost: 2.4,
   /** Deckung: Lauftempo, Pause im Versteck, Feuerstöße bis zum Stellungswechsel, Sperrzeit danach */
   dive: 3.6, rest: 1.25, rounds: 2, coverCd: 5,
+  /** Schildträger: Abstand für den Sturmangriff und Pause danach */
+  rushMin: 2.3, rushMax: 7.5, rushCd: 3.6,
 };
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
@@ -36,6 +38,7 @@ export class Guard implements Actor {
   /** Stelle an der Wand, die diese Wache ansteuert oder besetzt */
   spot: { x: number } | null = null;
   private rest = 0; private rounds = 0; private coverCd = 0;
+  private rushCd = 0; private rushTo = 0;
   private wait = 0; private cd = 0; private aimT = 0; private shots = 0; private lost = 0; private struck = false; private goal = 0; private lowT = 0;
 
   constructor(readonly spec: GuardSpec) { this.reset(); }
@@ -45,14 +48,18 @@ export class Guard implements Actor {
     this.x = this.prevX = (s.a + s.b) / 2; this.y = this.prevY = s.y; this.vx = 0;
     this.face = 1; this.goal = s.b; this.state = 'ground'; this.t = 0;
     this.hp = G.hp[s.kind]; this.shield = s.kind === 'shield'; this.mode = 'patrol';
-    this.spot = null; this.z = this.rest = this.coverCd = 0;
+    this.spot = null; this.z = this.rest = this.coverCd = this.rushCd = 0;
     this.see = this.cd = this.aimT = this.lost = this.wait = 0; this.aiming = false; this.hitT = this.shotT = 99;
   }
 
   get alive() { return this.state !== 'dead'; }
   /** An die Wand gedrückt: Kugeln gehen vorbei */
   get hidden() { return this.state === 'cover' && !this.aiming && this.t > 0.15; }
-  get shieldUp() { return this.shield && this.state !== 'hurt' && !(this.state === 'melee' && this.t > 0.34); }
+  /** Offen ist er nach einem Stoß, nach einem Sturmangriff ins Leere und während er schießt */
+  get shieldUp() {
+    if (!this.shield || this.state === 'hurt' || this.hot || this.shotT < 0.3) return false;
+    return !(this.state === 'melee' && this.t > (this.move === 'rush' ? RUSH.stop : 0.34));
+  }
   private set(s: State) { this.state = s; this.t = 0; }
 
   hear(x: number) {
@@ -88,7 +95,7 @@ export class Guard implements Actor {
 
   step(dt: number, w: GuardWorld) {
     this.prevX = this.x; this.prevY = this.y;
-    this.t += dt; this.hitT += dt; this.shotT += dt; this.cd -= dt; this.coverCd -= dt;
+    this.t += dt; this.hitT += dt; this.shotT += dt; this.cd -= dt; this.coverCd -= dt; this.rushCd -= dt;
     const back = this.state !== 'cover' ? 0 : this.aiming ? -0.7 : -1.5;
     this.z += Math.max(-7 * dt, Math.min(7 * dt, back - this.z));
     const p = w.player, dx = p.x - this.x, dist = Math.abs(dx), dy = p.y - this.y, s = this.spec;
@@ -110,7 +117,8 @@ export class Guard implements Actor {
       if (this.see >= 1 && !fight) { this.mode = 'fight'; this.lastX = p.x; this.lost = 0; this.cd = 0.35; w.emit('alert'); w.shout(this); }
 
       if (this.state === 'cover' && this.mode !== 'fight') { this.spot = null; this.set('ground'); }
-      if (this.state === 'melee') {
+      if (this.state === 'melee' && this.move === 'rush') this.rush(dt, w);
+      else if (this.state === 'melee') {
         this.go(0, 0, dt);
         const at = this.move === 'bash' ? 0.42 : 0.34;
         if (this.move === 'bash' && this.t > 0.3 && this.t < at) this.vx = this.face * 4;
@@ -165,7 +173,16 @@ export class Guard implements Actor {
       this.move = this.shield ? 'bash' : 'baton'; this.moveTime = this.shield ? 1.1 : 0.78;
       this.set('melee'); w.emit('swing'); return;
     }
-    if (this.spec.kind === 'shield') { this.go(dist > 1.1 ? this.lastX - this.x : 0, this.shield ? 2.1 : 3, dt); return; }
+    if (this.spec.kind === 'shield') {
+      if (this.aiming) { this.go(0, 0, dt); this.takeAim(dt, w); return; }
+      if (inView && this.cd <= 0) {
+        if (this.shield && this.rushCd <= 0 && dist > G.rushMin && dist < G.rushMax && Math.abs(dy) < 0.8 && this.reach(p.x)) {
+          this.struck = false; this.rushTo = Math.max(this.spec.lo, Math.min(this.spec.hi, p.x + this.face * 1.6));
+          this.move = 'rush'; this.moveTime = RUSH.end; this.set('melee'); w.emit('rush'); return;
+        }
+        if (dist > 2.6) { this.aiming = true; this.aimT = 0; this.shots = 0; w.emit('gaim'); return; }
+      }
+      this.go(dist > 1.1 ? this.lastX - this.x : 0, this.shield ? 2.1 : 3, dt); return; }
 
     if (this.aiming) {
       this.go(0, 0, dt);
@@ -183,6 +200,23 @@ export class Guard implements Actor {
     if (this.cd <= 0 && inView) { this.aiming = true; this.aimT = 0; this.shots = 0; w.emit('gaim'); return; }
     const d = Math.abs(this.lastX - this.x), dir = d > 6.5 ? 1 : d < 3.2 ? -1 : 0;
     this.go(dir * sign(this.lastX - this.x), dir < 0 ? 1.7 : G.fight, dt);
+  }
+  /** Steht der Spieler im Revier, kann man ihn umrennen; sonst bleibt nur die Pistole */
+  private reach(x: number) { return x > this.spec.lo - 0.6 && x < this.spec.hi + 0.6; }
+  private rush(dt: number, w: GuardWorld) {
+    const p = w.player;
+    if (this.t < RUSH.wind) {
+      this.go(0, 0, dt);
+      if (this.t < RUSH.wind - 0.25) this.face = sign(p.x - this.x); // dann steht die Richtung fest
+    } else if (this.t < RUSH.stop) {
+      this.vx = this.face * RUSH.v;
+      const d = (p.x - this.x) * this.face;
+      if (!this.struck && p.alive && !p.evading && !p.hidden && d > -0.2 && d < 0.85 && Math.abs(p.y - this.y) < 0.8) {
+        // Treffer: schleudert den Spieler weg, der Angreifer fängt sich schnell
+        this.struck = true; w.strike(this, 1); p.vx = this.face * 7; w.emit('slam'); this.vx *= 0.2; this.t = RUSH.end - 0.45;
+      } else if ((this.rushTo - this.x) * this.face < 0.1) this.t = RUSH.stop;
+    } else this.vx -= this.vx * Math.min(1, 7 * dt);
+    if (this.t >= RUSH.end) { this.set('ground'); this.cd = 0.25; this.rushCd = G.rushCd; }
   }
   private free(n: { x: number }, p: Player) {
     const side = this.x - p.x;
@@ -214,7 +248,7 @@ export class Guard implements Actor {
     if (before && this.aimT >= due - G.lock) w.emit('lock');
     if (this.aimT >= due) {
       w.shoot(this, this.aimA); this.shotT = 0; this.shots++;
-      if (this.shots >= G.burst) { this.aiming = false; this.aimT = 0; this.cd = 1.15; }
+      if (this.shots >= (this.spec.kind === 'shield' ? 1 : G.burst)) { this.aiming = false; this.aimT = 0; this.cd = 1.15; }
     }
   }
 

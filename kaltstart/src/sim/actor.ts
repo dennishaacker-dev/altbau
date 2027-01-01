@@ -1,7 +1,9 @@
 export type State =
   | 'ground' | 'air' | 'roll' | 'hang' | 'climb' | 'land' | 'force' | 'use' | 'gone'
   | 'cover' | 'melee' | 'hurt' | 'dead';
-export type Move = 'jab' | 'cross' | 'kick' | 'heavy' | 'takedown' | 'baton' | 'bash';
+export type Move = 'jab' | 'cross' | 'kick' | 'heavy' | 'takedown' | 'baton' | 'bash' | 'rush';
+/** Sturmangriff mit Schild: bis `wind` ausholen, bis `stop` rennen, bis `end` taumeln */
+export const RUSH = { wind: 0.6, stop: 1.4, end: 2.3, v: 8.5 };
 
 /** Alles, was die Darstellung von einer Figur wissen muss. Gilt für Spieler und Wachen. */
 export interface Actor {

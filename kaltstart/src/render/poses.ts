@@ -1,3 +1,4 @@
+import { RUSH } from '../sim/actor';
 import type { Actor } from '../sim/actor';
 import type { Move } from '../sim/actor';
 import { T } from '../sim/player';
@@ -110,6 +111,7 @@ const SWINGS: Record<Move, [Pose, Pose, number]> = {
   heavy: [{ ...GUARD, twist: -32, lean: 2, ra: -74, re: 104, ro: 30, lt: 34, lk: 50, rt: -6, rk: 54 }, { ...GUARD, twist: 46, lean: 34, head: -22, ra: 128, re: 6, ro: -4, la: -40, le: 60, lt: 56, lk: 50, rt: -46, rk: 12, rf: -26 }, 0.47],
   takedown: [{ ...GUARD, lean: 14, la: 96, le: 40, ra: 92, re: 50 }, { ...GUARD, lean: 30, curl: 14, la: 70, le: 96, ra: 66, re: 104, lt: 40, lk: 62, rt: -16, rk: 60 }, 0.35],
   baton: [{ ...GUARD, twist: -24, ra: 166, re: 60, lean: -6 }, { ...GUARD, twist: 30, ra: 70, re: 8, lean: 26, lt: 44, lk: 40, rt: -32 }, 0.46],
+  rush: [GUARD, GUARD, 0.5],
   bash: [{ ...GUARD, twist: 10, lean: -2, lt: 30, lk: 44, rt: -10, rk: 50 }, { ...GUARD, twist: -14, lean: 30, lt: 56, lk: 46, rt: -44, rk: 12, rf: -22 }, 0.4],
 };
 
@@ -159,6 +161,13 @@ function basePose(p: Actor, time: number): Posed {
       return { pose: { ...pose, curl: pose.curl + (k > 0.15 && k < 0.8 ? sh : 0) }, blend: 26, ik: 0 };
     }
     case 'melee': {
+      if (p.move === 'rush') {
+        const brace = P({ ...GUARD, lt: 62, lk: 78, rt: -26, rk: 58, rf: -24, lean: 16, curl: 6, head: -10, la: 56, le: 88, ra: -30, re: 70 });
+        if (p.t < RUSH.wind) return { pose: { ...brace, lean: brace.lean - 10 * sm(p.t / RUSH.wind), curl: 6 + Math.sin(time * 60) * 1.5 * (p.t / RUSH.wind) }, blend: 18, ik: 0 };
+        if (p.t < RUSH.stop) return { pose: { ...gait(RUN, p.travel / 2.9, 74, 96, 14, 0.13), curl: 4, la: 56, le: 88, lo: 14, head: -8, twist: -8 }, blend: 48, ik: 0 };
+        const k = c01((p.t - RUSH.stop) / (RUSH.end - RUSH.stop)), w = Math.sin(p.t * 11) * (1 - k);
+        return { pose: mix(P({ lt: 50, lk: 54, rt: -34, rk: 40, rf: -20, lean: 40 + w * 10, curl: 16, head: -8, la: 20 + w * 24, le: 40, ra: -44 - w * 20, re: 30, lo: 30, ro: 30 }), GUARD, sm((k - 0.7) / 0.3)), blend: 22, ik: 0 };
+      }
       const [wind, hit, at] = SWINGS[p.move], k = c01(p.t / p.moveTime);
       return { pose: seq([[0, GUARD], [at * 0.72, wind], [at, hit], [Math.min(0.9, at + 0.24), hit], [1, GUARD]], k), blend: 60, ik: 0 };
     }

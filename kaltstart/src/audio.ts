@@ -60,6 +60,8 @@ export class Sound {
       case 'lock': for (const d of [0, 0.1, 0.2]) this.tone(2300, 2300, 0.06, 0.05, 'square', d); break;
       case 'reload': this.burst(2600, 4, 0.16, 0.05); setTimeout(() => this.burst(1700, 5, 0.22, 0.06), 620); setTimeout(() => this.burst(2900, 5, 0.25, 0.05), 1100); break;
       case 'dry': this.burst(3400, 6, 0.14, 0.03); break;
+      case 'rush': this.tone(70, 190, 0.3, 0.6, 'sawtooth'); this.burst(300, 1, 0.3, 0.6, 'bandpass', 1400); for (const d of [0.35, 0.45]) this.tone(1150, 1150, 0.07, 0.06, 'square', d); break;
+      case 'slam': this.tone(85, 30, 0.9, 0.35); this.burst(900, 0.6, 0.7, 0.3, 'bandpass', 200); break;
       case 'swing': this.burst(700, 1.1, 0.16, 0.15, 'bandpass', 1700); break;
       case 'heavy': this.tone(90, 420, 0.2, 0.3, 'sawtooth'); break;
       case 'dash': this.tone(200, 760, 0.13, 0.3, 'sawtooth'); this.burst(1500, 0.7, 0.34, 0.35, 'bandpass', 3800); break;

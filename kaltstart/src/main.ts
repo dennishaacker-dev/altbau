@@ -1,3 +1,4 @@
+import { RUSH } from './sim/actor';
 import './styles.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
@@ -56,6 +57,7 @@ function onEvent(e: GameEvent) {
     case 'jump': case 'roll': fx.emit(7, p.x, p.y, 0.5, -p.vx * 0.15, 0.4, 1.6, DUST, 0.45); break;
     case 'servo': fx.emit(46, p.x, p.y + 0.1, 0.45, 0, -2.5, 3.4, CYAN, 0.5, 4); shake = 0.09; input.rumble(0.3, 0.7, 160); break;
     case 'land': fx.emit(9, p.x, p.y, 0.6, 0, 0.3, 2.2, WHITE, 0.45); input.rumble(0.1, 0.25, 70); break;
+    case 'slam': shake = 0.28; input.rumble(1, 0.6, 260); break;
     case 'hardland': fx.emit(26, p.x, p.y, 0.8, 0, 0.6, 4, WHITE, 0.6); shake = 0.2; input.rumble(0.8, 0.4, 180); break;
     case 'force': input.rumble(0.35, 0.8, 900); break;
     case 'forced': fx.emit(40, p.x + p.face * 0.6, p.y + 1, 0.8, -p.face, 1.5, 5, SPARK, 0.7); shake = 0.25; input.rumble(1, 0.6, 260); break;
@@ -140,6 +142,12 @@ function draw(dt: number) {
     else fx.emit(12, s.x, s.y, 0.12, s.dir * 2.2, 0.5, 2.4, BLOOD, 0.5);
   }
   const lines = game.bullets.map(b => { const a = Math.atan2(b.vy, b.vx); return b.mine ? [b.x, b.y, a, 0.7, 0.045, 7, 4.2, 1.6] : [b.x, b.y, a, 0.6, 0.06, 9, 1.6, 0.8]; });
+  for (const g of game.guards) if (g.state === 'melee' && g.move === 'rush' && g.t < RUSH.stop) {
+    // Sturmangriff: Schildkante lädt sich auf, beim Rennen zieht sie Streifen und Funken
+    const k2 = Math.min(1, g.t / RUSH.wind), go = g.t >= RUSH.wind, b = go || k2 > 0.58 ? 0.75 + 0.25 * Math.sin(time * 75) : 1, e = k2 * k2, ex = g.x + g.face * (go ? 0.6 : 0.56);
+    lines.push([ex, g.y + 1.05, Math.PI / 2, 0.5 + 0.8 * k2, 0.03 + e * 0.05, (0.8 + e * 5) * b, (0.3 + e * 1.9) * b, 0.1 * b]);
+    if (go) { for (const h of [0.55, 1.05, 1.5]) lines.push([g.x - g.face * (0.7 + h * 0.25), g.y + h, 0, 0.8, 0.02, 0.4, 0.17, 0.05]); fx.emit(1, g.x + g.face * 0.4, g.y + 0.05, 0.1, -g.face * 3, 1, 3, SPARK, 0.3); fx.emit(1, g.x, g.y, 0.3, -g.face, 0.5, 2, DUST, 0.5); }
+  }
   for (const g of game.guards) if (g.aiming && g.alive) {
     // Linie endet an der ersten Wand oder beim Spieler
     const sx = g.x + g.face * 0.6, sy = g.y + 1.38, ca = Math.cos(g.aimA) * g.face, sa = Math.sin(g.aimA);
@@ -161,7 +169,7 @@ function draw(dt: number) {
   fx.lines(lines);
   world.update(game, dt, time, look.x);
   hero.update(p, game.cyber, dt, time, renderer, rx, ry);
-  squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x); });
+  squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x, g.shield && !g.shieldUp && g.state !== 'hurt'); });
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; post.u.fade.value = game.fade; post.u.hit.value = hit;
   post.composer.render(dt);

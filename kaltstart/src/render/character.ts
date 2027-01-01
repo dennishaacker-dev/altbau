@@ -275,7 +275,7 @@ export class Character {
   }
 
   /** `shield`: trägt noch seinen Schild. `cyber` ist bei Wachen null. */
-  update(player: Actor, cyber: Cyberware | null, dt: number, time: number, renderer: THREE.WebGLRenderer, rx: number, ry: number, shield = false, camX = rx) {
+  update(player: Actor, cyber: Cyberware | null, dt: number, time: number, renderer: THREE.WebGLRenderer, rx: number, ry: number, shield = false, camX = rx, open = false) {
     const near = Math.abs(rx - camX) < 17;
     this.quad.visible = this.root.visible = near;
     if (!near) { this.cur = null; return; }
@@ -309,9 +309,11 @@ export class Character {
     for (const o of this.legParts) o.visible = legs;
     for (const o of this.armParts) o.visible = arm;
     for (const o of this.skinArm) o.visible = !arm;
-    const baton = this.look === 'shield' || (player.state === 'melee' && player.move === 'baton');
+    const baton = (this.look === 'shield' && !player.aiming) || (player.state === 'melee' && player.move === 'baton');
     this.gunMesh.visible = hero ? player.aiming || player.state === 'cover' : !baton; this.batonMesh.visible = !hero && baton;
     if (player.state === 'dead') this.gunMesh.visible = this.batonMesh.visible = false; this.shieldMesh.visible = shield;
+    // gesenkter Schild zeigt: jetzt ist er offen
+    const s = this.shieldMesh, f = 1 - Math.exp(-16 * dt); s.position.y += ((open ? -0.42 : 0.06) - s.position.y) * f; s.rotation.z += ((open ? -0.5 : 0) - s.rotation.z) * f;
     this.cloth.geometry.attributes.position.needsUpdate = true;
     for (const { m, mat } of this.meshes) m.material = mat;
     this.cam.position.set(player.x, player.y + MID, 10);

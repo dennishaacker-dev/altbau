@@ -165,3 +165,30 @@ describe('Ziellaser', () => {
     expect(prev).toBeGreaterThan(0.95); expect(g.time - t0).toBeGreaterThan(0.25);
   });
 });
+
+describe('Schildträger auf Abstand', () => {
+  const duel = (x: number, tx: number) => { const g = new Game(); at(g, x); g.guards[0].die(1); g.guards[1].die(1); const w = post(g, 2, tx, x < tx ? -1 : 1); w.mode = 'fight'; return { g, w }; };
+  const rushing = (w: Game['guards'][0]) => w.state === 'melee' && w.move === 'rush';
+  it('stürmt los und rammt, wer stehen bleibt', () => {
+    const { g, w } = duel(65, 69);
+    expect(run(g, 2, () => {}, () => rushing(w))).toBe(true); expect(run(g, 1.3, () => {}, () => g.player.hp < 3)).toBe(true);
+    expect(w.t).toBeGreaterThan(0.6);
+  });
+  for (const react of [0.15, 0.3]) it(`Rollen ${react} s nach dem Losrennen rettet und macht ihn von vorn verwundbar`, () => {
+    const { g, w } = duel(65, 69.6); run(g, 2, () => {}, () => rushing(w)); let done = false;
+    run(g, 2, (i) => { if (w.t > 0.6 + react - 0.15 && !done) { done = true; i.rollPressed = true; i.x = 1; } }, () => w.t > 1.45);
+    expect(g.player.hp).toBe(3); expect(w.shieldUp).toBe(false);
+    const hp = w.hp; g.bullets.push({ x: w.x + w.face * 1, y: 1.2, vx: -w.face * 27, vy: 0, mine: true, life: 1 }); run(g, 0.1, () => {}); expect(w.hp).toBeLessThan(hp);
+  });
+  it('an der Wand läuft der Sturmangriff vorbei', () => {
+    const { g, w } = duel(65.5, 69.6); run(g, 2, () => {}, () => rushing(w));
+    run(g, 1.3, i => { i.y = 1; }); expect(g.player.state).toBe('cover'); expect(g.player.hp).toBe(3);
+  });
+  it('wer außerhalb seines Reviers bleibt, wird beschossen; beim Schuss ist der Schild unten', () => {
+    const { g, w } = duel(59, 65);
+    expect(run(g, 3, () => {}, () => w.aiming)).toBe(true); expect(w.shieldUp).toBe(true);
+    expect(run(g, 2, () => {}, () => w.hot)).toBe(true); expect(w.shieldUp).toBe(false);
+    expect(run(g, 2, () => {}, () => g.player.hp < 3)).toBe(true);
+    expect(run(g, 1, () => {}, () => w.shieldUp)).toBe(true);
+  });
+});

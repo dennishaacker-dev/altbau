@@ -284,7 +284,6 @@ export class Game implements GuardWorld {
       const d = Math.abs(p.x - s.x);
       if (d > 11) continue;
       const v = steamAt(s, this.time);
-      if (v === 1 && steamAt(s, this.time - DT) < 1) p.events.push('steam');
       if (v === 1 && d < 0.5 && p.y < 2.6 && p.hitT > 0.9) p.hurt(1, p.x < s.x ? -1 : 1);
     }
   }

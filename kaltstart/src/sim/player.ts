@@ -21,7 +21,7 @@ export type GameEvent =
   | 'jump' | 'servo' | 'land' | 'hardland' | 'step' | 'roll' | 'grab' | 'climb'
   | 'force' | 'forced' | 'pickup' | 'denied' | 'respawn' | 'dock' | 'exit' | 'empty'
   | 'cover' | 'shoot' | 'reload' | 'dry' | 'swing' | 'heavy' | 'dash' | 'hit' | 'clank' | 'break' | 'kill' | 'takedown'
-  | 'gshoot' | 'gaim' | 'lock' | 'rush' | 'slam' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint' | 'enter' | 'save' | 'steam' | 'cloak' | 'uncloak' | 'alarm' | 'gust';
+  | 'gshoot' | 'gaim' | 'lock' | 'rush' | 'slam' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint' | 'enter' | 'save' | 'cloak' | 'uncloak' | 'alarm' | 'gust';
 
 export const T = {
   hw: 0.3, h: 1.75, hLow: 0.92,

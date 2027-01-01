@@ -1,3 +1,4 @@
+import { STEAM, steamAge, steamAt } from './sim/level';
 import type { GameEvent } from './sim/player';
 
 /** Alle Klänge entstehen live per WebAudio, es gibt keine Sounddateien. */
@@ -46,6 +47,32 @@ export class Sound {
       g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 200; n.buffer = this.noise; n.loop = true; ng.gain.value = 0.8; n.connect(ng).connect(f); n.start(); f.connect(g).connect(this.out); this.hum = { g, o, f };
     }
     const h = this.hum, t = c.currentTime; h.g.gain.setTargetAtTime(k * 0.16, t, 0.25); h.f.frequency.setTargetAtTime(120 + k * 420, t, 0.3); h.o.forEach((q, i) => q.frequency.setTargetAtTime([46, 69.5][i] * (0.6 + k * 0.6), t, 0.4));
+  }
+  private vents?: { out: GainNode; air: GainNode; body: GainNode; hz: BiquadFilterNode; pan: StereoPannerNode; on: boolean }[];
+  /** Dampfdüsen: zischen kurz vor, schlagen dumpf los, fauchen, laufen aus. Je näher an `x`, desto lauter */
+  jets(time: number, x: number) {
+    const c = this.c; if (!c) return; const t = c.currentTime;
+    this.vents ??= STEAM.map((_, i) => {
+      const out = c.createGain(), air = c.createGain(), body = c.createGain(), hz = c.createBiquadFilter(), low = c.createBiquadFilter(), ring = c.createBiquadFilter(), rg = c.createGain(), pan = c.createStereoPanner(), n = c.createBufferSource();
+      n.buffer = this.noise; n.loop = true; n.playbackRate.value = 0.94 + i * 0.05; n.start(0, i * 0.6);
+      hz.type = 'bandpass'; hz.Q.value = 0.5; low.type = 'lowpass'; low.frequency.value = 520; low.Q.value = 1.5;
+      ring.type = 'bandpass'; ring.frequency.value = 1050 + i * 90; ring.Q.value = 7; rg.gain.value = 0.9; // die Düse selbst klingt mit
+      out.gain.value = air.gain.value = body.gain.value = 0;
+      n.connect(hz).connect(air).connect(out); n.connect(low).connect(body); n.connect(ring).connect(rg).connect(body); body.connect(out); out.connect(pan).connect(this.out);
+      return { out, air, body, hz, pan, on: false };
+    });
+    STEAM.forEach((s, i) => {
+      const v = this.vents![i], near = Math.max(0, 1 - Math.abs(s.x - x) / 12) ** 2, [on, off] = steamAge(s, time), hot = on >= 0;
+      const kick = hot && !v.on && on < 0.1; v.on = hot; if (!near && v.out.gain.value < 1e-4) return;
+      const soft = hot ? 0.01 : 0.05, flutter = 0.85 + Math.random() * 0.3;
+      // Ohne neues Bild (Pause, anderer Tab) verstummt die Düse von selbst
+      v.out.gain.cancelScheduledValues(t); v.out.gain.setTargetAtTime(near, t, 0.04); v.out.gain.setTargetAtTime(0, t + 0.25, 0.08);
+      v.air.gain.setTargetAtTime(hot ? (0.75 + 0.5 * Math.exp(-on * 7)) * flutter : Math.max(0.26 * Math.exp(-off * 3.2), steamAt(s, time) * 0.4), t, soft);
+      v.body.gain.setTargetAtTime(hot ? (1.5 + 0.9 * Math.exp(-on * 5)) * flutter : 0, t, soft);
+      v.hz.frequency.setTargetAtTime(hot ? 2300 + 2600 * Math.exp(-on * 5) : 4600 - 2200 * Math.exp(-off * 1.5), t, 0.03);
+      v.pan.pan.setTargetAtTime(Math.max(-0.7, Math.min(0.7, (s.x - x) / 10)), t, 0.05);
+      if (kick && near > 0.02) { this.tone(105, 34, 0.75 * near, 0.3); this.burst(900, 0.7, 0.55 * near, 0.16, 'lowpass', 160); }
+    });
   }
   private voice?: GainNode;
   hush() { const c = this.c; if (c && this.voice) this.voice.gain.setTargetAtTime(0, c.currentTime, 0.02); this.voice = undefined; }
@@ -105,7 +132,6 @@ export class Sound {
       case 'uncloak': this.tone(1100, 280, 0.08, 0.28, 'sine'); this.burst(1500, 2, 0.1, 0.25, 'bandpass', 4200); break;
       case 'alarm': for (const d of [0, 0.3, 0.6]) { this.tone(880, 880, 0.12, 0.14, 'square', d); this.tone(660, 660, 0.12, 0.14, 'square', d + 0.15); } this.tone(90, 34, 0.8, 0.3); break;
       case 'gust': this.burst(260, 0.8, 0.5, 3.4, 'bandpass', 900); break;
-      case 'steam': this.burst(3400 * r, 0.5, 0.16, 1.1, 'bandpass', 2200); break;
       case 'enter': this.tone(70, 48, 0.25, 0.5); this.burst(300, 0.7, 0.15, 0.5); break;
       case 'checkpoint': this.tone(440, 660, 0.07, 0.4, 'triangle'); break;
       case 'ui': this.tone(900, 860, 0.05, 0.05, 'square'); break;

@@ -238,6 +238,7 @@ function draw(dt: number) {
   squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x, g.shield && !g.shieldUp && g.state !== 'hurt'); });
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
+  if (ui.screen === null && intro.state !== 'run') sound.jets(game.time, p.x);
   sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
   fog.update(game, dt, time, look.x); for (const m of world.flatMist) m.visible = !rich;
   post.draw(dt, rich, SKY[game.room], fog.on(look.x));
@@ -273,4 +274,4 @@ function loop(now: number) {
 requestAnimationFrame(loop);
 
 // Haken für automatische Tests und Bildschirmfotos (scripts/shoot.cjs)
-Object.assign(window, { __r: renderer, __ks: { get game() { return game; }, ui, input, idle, hero, squad, world, cam, look, intro, manual(b: boolean) { manual = b; }, frame, onEvent } });
+Object.assign(window, { __r: renderer, __ks: { sound, get game() { return game; }, ui, input, idle, hero, squad, world, cam, look, intro, manual(b: boolean) { manual = b; }, frame, onEvent } });

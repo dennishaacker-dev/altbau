@@ -33,7 +33,7 @@ export class Fx {
           vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;
           gl_PointSize=max(1.5,px*(rnd.x>.85?2.:1.)/32.*1.1/-m.z);
           // in der überdachten Kammer schneit es nicht
-          float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);
+          float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);inside=max(inside,step(100.,p.x));
           vA=(.35+.5*rnd.y)*(1.-inside);
           vC=mix(vec3(1.3,.72,.42),vec3(.6,.95,1.05),smoothstep(4.,18.,p.x));}`,
       fragmentShader: `varying float vA;varying vec3 vC;void main(){gl_FragColor=vec4(vC,vA);}`,

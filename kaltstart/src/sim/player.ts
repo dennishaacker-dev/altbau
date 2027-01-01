@@ -20,7 +20,7 @@ export type GameEvent =
   | 'jump' | 'servo' | 'land' | 'hardland' | 'step' | 'roll' | 'grab' | 'climb'
   | 'force' | 'forced' | 'pickup' | 'denied' | 'respawn' | 'dock' | 'exit' | 'empty'
   | 'cover' | 'shoot' | 'reload' | 'dry' | 'swing' | 'heavy' | 'dash' | 'hit' | 'clank' | 'break' | 'kill' | 'takedown'
-  | 'gshoot' | 'gaim' | 'lock' | 'rush' | 'slam' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint';
+  | 'gshoot' | 'gaim' | 'lock' | 'rush' | 'slam' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint' | 'enter' | 'save' | 'steam';
 
 export const T = {
   hw: 0.3, h: 1.75, hLow: 0.92,
@@ -174,6 +174,17 @@ export class Player implements Actor {
       return true;
     }
     return false;
+  }
+
+  /** Kommt aus einem Schacht: hängt an der Kante und zieht sich gleich hoch */
+  climbOut(x: number, y: number, face: 1 | -1) {
+    this.x = this.prevX = x - face * (T.hw + 0.01); this.y = this.prevY = y - T.hand; this.vx = this.vy = 0;
+    this.face = face; this.ledge = { x, y }; this.from = { x: this.x, y: this.y }; this.low = this.sneak = false;
+    this.set('climb'); this.events.push('climb');
+  }
+  fallIn(x: number, y: number, face: 1 | -1) {
+    this.x = this.prevX = x; this.y = this.prevY = this.peak = y; this.vx = 0; this.vy = -8; this.face = face;
+    this.airT = 1; this.servoTried = true; this.noGrab = 0.5; this.low = this.sneak = false; this.set('air');
   }
 
   startForce(kind: string, time: number, face: 1 | -1) {

@@ -20,7 +20,7 @@ const check = async (b, name, w, h) => {
   await send('touchEnd', []); await f(30); ok(await st('Math.abs(__ks.game.player.vx)<.01'), 'Loslassen hält an');
   await st('(()=>{const q=__ks.game.player;q.x=q.prevX=14.6;q.y=q.prevY=0;q.set("ground")})()'); await f(2);
   await p.tap('[data-b=use]'); await f(2); ok(await st('__ks.ui.screen==="dock"'), 'X öffnet Station'); await fit('#panel .slot[data-id], #panel .go');
-  await p.tap('.slot[data-id=legs]'); await f(2); ok(await st('__ks.game.cyber.has("legs")'), 'Implantat angetippt');
+  await p.tap('.slot[data-id=arm]'); await f(2); ok(await st('__ks.game.cyber.has("arm")'), 'Implantat angetippt');
   await p.screenshot({ path: `${out}/touch-${name}-dock.png` });
   await p.tap('.go'); await f(2); ok(await st('__ks.ui.screen===null'), 'Fertig schließt Station');
   await p.tap('[data-b=menu]'); await f(2); ok(await st('__ks.ui.screen==="pause"'), 'Pause');

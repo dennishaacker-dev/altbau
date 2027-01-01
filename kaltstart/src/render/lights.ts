@@ -14,7 +14,7 @@ export class LightPool {
     for (let i = 0; i < points; i++) { const l = new THREE.PointLight(0xffffff, 0, 8, 1.7); this.points.push(l); scene.add(l); }
     for (let i = 0; i < spots; i++) { const l = new THREE.SpotLight(0xffffff, 0, 13, 1.05, 0.8, 1.6); this.spots.push(l); scene.add(l, l.target); }
   }
-  update(camX: number, t: number) {
+  update(camX: number, camY: number, t: number) {
     for (const d of this.defs) if (d.at) { d.at(this.v); d.x = this.v.x; d.y = this.v.y; d.z = this.v.z; }
     const level = (d: LampDef) => {
       let v = d.on ? d.on() : 1;
@@ -23,7 +23,7 @@ export class LightPool {
       return v;
     };
     const assign = (list: THREE.PointLight[] | THREE.SpotLight[], spot: boolean) => {
-      const near = this.defs.filter(d => !!d.spot === spot).map(d => ({ d, v: level(d), q: Math.abs(d.x - camX) })).filter(e => e.v > 0.001).sort((a, b) => a.q - b.q);
+      const near = this.defs.filter(d => !!d.spot === spot).map(d => ({ d, v: level(d), q: Math.abs(d.x - camX) + Math.max(0, Math.abs(d.y - camY) - 5) })).filter(e => e.v > 0.001).sort((a, b) => a.q - b.q);
       list.forEach((l, i) => {
         const e = near[i];
         if (!e) { l.intensity = 0; return; }

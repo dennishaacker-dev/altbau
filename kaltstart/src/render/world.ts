@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { L, type Wall } from '../sim/level';
-import type { Game } from '../sim/game';
+import { H, K, L, roomAt, type Wall } from '../sim/level';
+import type { Find, Game } from '../sim/game';
 import { PPM, rng } from './pix';
 import { cityTexture, gliderTexture, makeMaterials, type Mats } from './textures';
 import type { Fx } from './fx';
 import { LightPool } from './lights';
+import { Rooms } from './rooms';
 
 /** Vorderkante der Wände am Weg */
-const WALL_Z = -1.95;
+export const WALL_Z = -1.95;
 
 /** Sammelt Geometrie je Material und verschmilzt sie, damit wenige Draw Calls bleiben. */
-class Batch {
+export class Batch {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   add(g: THREE.BufferGeometry, m: THREE.Material) {
     const n = g.index ? g.toNonIndexed() : g;
@@ -76,14 +77,16 @@ export class World {
   private lockerDoor = new THREE.Group();
   private glider = new THREE.Group();
   private fans: THREE.Object3D[] = [];
-  private items: { o: THREE.Object3D; id: 'shard' | 'chip'; y: number }[] = [];
+  private items: { o: THREE.Object3D; id: Find; y: number }[] = [];
   private cars: { o: THREE.Group; v: number; x0: number; x1: number }[] = [];
-  private pool: LightPool;
+  pool: LightPool;
+  private rooms: Rooms;
+  private front: [THREE.Light, number][] = [];
   private sun!: THREE.DirectionalLight;
   private core = 0;
   private search: THREE.Mesh[] = [];
 
-  constructor(private fx: Fx) {
+  constructor(readonly fx: Fx) {
     const m = this.mats = makeMaterials(), s = this.scene, b = new Batch();
     s.add(fx.group);
     this.pool = new LightPool(s, 8, 3);
@@ -138,11 +141,7 @@ export class World {
     // --- Station ---
     b.box(15.4, 0, -5.2, 19, 5.1, -4.9, m.panel);
     b.box(12.2, 0, -4.9, 15.4, 5.1, -4.5, m.panel);
-    b.box(L.dock - 1.5, 0.15, -4.5, L.dock + 1.5, 2.9, -2.6, m.machine, m.dark, true);
-    b.box(L.dock - 1.05, 0, -1.3, L.dock + 1.05, 0.06, 0.95, m.hazard, m.floorTop);
-    for (const q of [-1, 1]) { b.box(L.dock + q * 1.3 - 0.13, 0, -2.6, L.dock + q * 1.3 + 0.13, 3, -2.3, m.post); b.box(L.dock + q * 1.3 - 0.05, 0.4, -2.3, L.dock + q * 1.3 + 0.05, 2.7, -2.25, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 3.6, 3.2) })); b.cable([L.dock + q * 1.1, 2.9, -2.6], [L.dock + q * 2.2, 5, -4], 0.5, m.dark, 0.05); }
-    b.box(L.dock - 1, 3.15, -2.7, L.dock + 1, 3.15 + 18 / PPM, -2.6, m.neonB, undefined, true);
-    b.tube([[L.dock + 0.9, 2.8, -2.3], [L.dock + 0.75, 2.2, -1.2], [L.dock + 0.5, 2.35, -0.7]], 0.07, m.yellow, 8);
+    this.station(b, L.dock);
 
     // --- Trennwand, Tor und Steg ---
     const w = L.wall, cw = L.catwalk;
@@ -175,7 +174,7 @@ export class World {
     for (const x of [-0.9, 0.9]) b.tube([[L.exit + x, 2.9, -3.6], [L.exit + x, 14, -3.6]], 0.07, m.pipe);
     b.box(30, 4.6, -4.8, 31.3, 5.6, -4.1, m.ac, undefined, true); 
     this.yard(b);
-    for (const q of L.walls) this.wall(b, q);
+    for (const q of L.walls) if (q.x0 < 100) this.wall(b, q);
 
     // --- Vordergrund: dunkle Silhouetten für Tiefe ---
     for (const [x, t] of [[-21.5, 0.5], [-8.9, 0.22], [6.3, 0.3], [20.2, 0.22], [31, 0.4], [43.4, 0.25], [59.4, 0.3], [73, 0.5]]) b.box(x, -4, 5, x + t, 16, 5.3, m.dark);
@@ -196,10 +195,11 @@ export class World {
     s.add(lb, this.lockerDoor);
     this.pool.defs.push({ x: L.locker.x, y: L.locker.y + 1.1, z: -0.5, color: 0xffa040, k: 12, dist: 5, on: () => this.core });
 
-    for (const [id, c2] of [['shard', 0x38e8ff], ['chip', 0xffb040]] as const) {
+    const finds: [Find, number, { x: number; y: number }, number, number][] = [['shard', 0x38e8ff, L.shard, 0.9, 0], ['chip', 0xffb040, L.chip, 1.05, -0.7], ['shard2', 0x38e8ff, H.shard, 0.9, 0], ['shard3', 0x38e8ff, K.shard, 0.9, 0], ['servos', 0x40ffe0, K.servos, 1.25, -0.9]];
+    for (const [id, c2, q, up, z] of finds) {
       const g = new THREE.Group(), col = new THREE.Color(c2).multiplyScalar(4);
       const a = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: col })); a.scale.y = 1.6; g.add(a);
-      const q = L[id], y = q.y + (id === 'chip' ? 1.05 : 0.9), z = id === 'chip' ? -0.7 : 0;
+      const y = q.y + up;
       g.position.set(q.x, y, z); s.add(g);
       this.pool.defs.push({ x: q.x, y, z, color: c2, k: 5, dist: 5, on: () => (g.visible ? 1 : 0) });
       const h = fx.halo(0, 0, 0, 1.3, c2, 0.9); g.add(h);
@@ -208,9 +208,22 @@ export class World {
 
     this.makeGlider();
     this.lights();
+    const far = new Batch(); for (const q of L.walls) if (q.x0 > 100) this.wall(far, q); far.build(s);
+    this.rooms = new Rooms(this);
   }
 
-  private strut(b: Batch, x0: number, y0: number, x1: number, y1: number, z: number, m: THREE.Material) {
+  /** Umbaustation: dort wechselt man Implantate und speichert */
+  station(b: Batch, x: number) {
+    const m = this.mats;
+    b.box(x - 1.5, 0.15, -4.5, x + 1.5, 2.9, -2.6, m.machine, m.dark, true);
+    b.box(x - 1.05, 0, -1.3, x + 1.05, 0.06, 0.95, m.hazard, m.floorTop);
+    for (const q of [-1, 1]) { b.box(x + q * 1.3 - 0.13, 0, -2.6, x + q * 1.3 + 0.13, 3, -2.3, m.post); b.box(x + q * 1.3 - 0.05, 0.4, -2.3, x + q * 1.3 + 0.05, 2.7, -2.25, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 3.6, 3.2) })); b.cable([x + q * 1.1, 2.9, -2.6], [x + q * 2.2, 5, -4], 0.5, m.dark, 0.05); }
+    b.box(x - 1, 3.15, -2.7, x + 1, 3.15 + 18 / PPM, -2.6, m.neonB, undefined, true);
+    b.tube([[x + 0.9, 2.8, -2.3], [x + 0.75, 2.2, -1.2], [x + 0.5, 2.35, -0.7]], 0.07, m.yellow, 8);
+    this.pool.defs.push({ x, y: 1.9, z: -1.2, color: 0x30f0dc, k: 18, dist: 7 }); this.fx.halo(x, 1.7, -2.1, 5, 0x30f0dc, 0.28);
+  }
+
+  strut(b: Batch, x0: number, y0: number, x1: number, y1: number, z: number, m: THREE.Material) {
     const l = Math.hypot(x1 - x0, y1 - y0), g = boxGeo(l, 0.24, 0.24, m);
     g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, z); b.add(g, m);
   }
@@ -287,6 +300,7 @@ export class World {
 
   /** Unregelmäßige Schneekante aus kleinen Blöcken im Pixelraster */
   private snowCap(b: Batch, x0: number, x1: number, y: number, z0: number, z1: number, fill = 0.85) {
+    if (x0 > 100) return; // drinnen liegt kein Schnee
     const r = rng(Math.abs(x0 * 131 + y * 977) | 0); let h = 1;
     if (z1 - z0 > 0.75) {
       // Tiefe Flächen: einzelne Schollen statt durchgehender Streifen, zur Rückseite hin dichter
@@ -323,7 +337,7 @@ export class World {
   }
 
   private sky() {
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(420, 120), new THREE.ShaderMaterial({
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(700, 120), new THREE.ShaderMaterial({
       depthWrite: false, fog: false,
       vertexShader: `varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
       fragmentShader: /* glsl */`varying vec3 w;void main(){float h=clamp((w.y+14.)/62.,0.,1.);
@@ -344,8 +358,8 @@ export class World {
           float k=smoothstep(4.,${(30 - z * 0.5).toFixed(1)},x);float l=dot(c.rgb,vec3(.4,.4,.2));
           gl_FragColor=vec4(mix(c.rgb,l*vec3(.45,.95,1.1),k)+texture2D(e,u).rgb*1.5,1.);}`,
       });
-      const q = new THREE.Mesh(new THREE.PlaneGeometry(300, h * sc), mat);
-      q.position.set(28, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(500, h * sc), mat);
+      q.position.set(90, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
     }
     // Fliegender Verkehr
     for (const [x, y, z, v, c] of [[-20, 11, -34, 5, 0xffc080], [10, 14, -34, 6, 0xffc080], [30, 9, -22, -4, 0xff3020], [-5, 16, -50, -7, 0xff3020], [40, 12.5, -34, 5.5, 0xffc080]]) {
@@ -386,12 +400,18 @@ export class World {
     this.scene.add(this.glider);
   }
 
+  lamp(x: number, y: number, z: number, col: number, k: number, seed = 0) {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.36, 0.15), col === 0xff3a20 ? this.mats.lampR : this.mats.lampW); box.position.set(x, y, z); this.scene.add(box);
+    this.pool.defs.push({ x, y, z, color: col, k, dist: 13, halo: this.fx.halo(x, y, z + 0.3, 3.4, col, 0.3), seed, spot: true });
+  }
+
   private lights() {
     const s = this.scene, fx = this.fx;
-    s.add(new THREE.HemisphereLight(0x6a7c88, 0x3a261a, 1.1));
+    const hemi = new THREE.HemisphereLight(0x6a7c88, 0x3a261a, 1.1); s.add(hemi);
     // Schwaches Frontlicht, damit Vorderseiten ihre Zeichnung behalten: links warm, rechts kühl
     const warm = new THREE.DirectionalLight(0xffb48a, 1.15); warm.position.set(-14, 7, 15); s.add(warm);
     const cool = new THREE.DirectionalLight(0x86c4d8, 0.8); cool.position.set(16, 9, 14); s.add(cool);
+    this.front = [[hemi, 1.1], [warm, 1.15], [cool, 0.8]];
     // Tiefe Abendsonne von hinten: zeichnet Gitter und Pfosten als Schatten auf den Boden
     const sun = new THREE.DirectionalLight(0xff8246, 5.2);
     sun.castShadow = true; this.sun = sun;
@@ -399,20 +419,15 @@ export class World {
     sun.shadow.mapSize.set(4096, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
     s.add(sun, sun.target);
 
-    const lamp = (x: number, y: number, z: number, col: number, k: number, seed = 0) => {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.36, 0.15), col === 0xff3a20 ? this.mats.lampR : this.mats.lampW); box.position.set(x, y, z); s.add(box);
-      const h = fx.halo(x, y, z + 0.3, 3.4, col, 0.3);
-      this.pool.defs.push({ x, y, z, color: col, k, dist: 13, halo: h, seed, spot: true });
-    };
+    const lamp = this.lamp.bind(this);
     lamp(-8.2, 4.7, -3.7, 0xa6ecff, 80); lamp(3.8, 4.7, -3.7, 0xa6ecff, 90); lamp(17.2, 3.4, -1.5, 0xa6ecff, 46, 3); lamp(31, 3.5, -1.5, 0xa6ecff, 50); lamp(47.6, 3.2, -1.5, 0xa6ecff, 46); lamp(60.9, 3.5, -1.5, 0xa6ecff, 46, 5); lamp(67, 3.5, -1.5, 0xa6ecff, 46);
     const pl = (x: number, y: number, z: number, col: number, k: number, d: number, seed = 0) => { this.pool.defs.push({ x, y, z, color: col, k, dist: d, seed }); };
-    pl(L.dock, 1.9, -1.2, 0x30f0dc, 18, 7);
     pl(22.5, 4.3, -0.6, 0xff3a20, 34, 10, 7); pl(26.4, 4.3, -0.6, 0xa6ecff, 22, 8);
     pl(L.exit, 2.6, -0.8, 0x49ffb4, 14, 7);
     pl(10.5, -2.6, -3, 0xff3a20, 12, 7); pl(24, 8.6, -2.5, 0xa6ecff, 40, 12);
     pl(39.2, 3.6, -1.5, 0xff3a20, 30, 10); pl(53.7, 0.75, -2.2, 0xff8a30, 12, 7); pl(54, 4.8, -1, 0xffb060, 16, 9, 9); pl(63.5, 3.4, -3, 0xff3a20, 16, 8); pl(44, 1.8, -3.4, 0xff8a40, 12, 7);
     fx.halo(38, 4.15, -0.2, 3.4, 0xff3a20, 0.5); fx.halo(54, 5.05, -1.4, 2.6, 0xffb060, 0.5); fx.halo(63.5, 3.6, -4.4, 2.4, 0xff3a20, 0.5);
-    fx.halo(10, -3, -4.2, 4, 0xff3a20, 0.5); fx.halo(L.dock, 1.7, -2.1, 5, 0x30f0dc, 0.28); fx.halo(22.5, 4.6, -0.8, 3, 0xff3a20, 0.7); fx.halo(26.5, 4.6, -0.8, 3, 0xa6ecff, 0.6);
+    fx.halo(10, -3, -4.2, 4, 0xff3a20, 0.5); fx.halo(22.5, 4.6, -0.8, 3, 0xff3a20, 0.7); fx.halo(26.5, 4.6, -0.8, 3, 0xa6ecff, 0.6);
     fx.halo(24, 9, -4, 4, 0xa6ecff, 0.5); fx.halo(6.8, 7.2, -4.4, 6, 0xff4a22, 0.28); fx.halo(19.5, 3.5, 1.3, 1.6, 0xff3a20, 0.7);
 
     // Suchscheinwerfer hinter dem Zaun
@@ -427,7 +442,12 @@ export class World {
     fx.mist(27, 0.5, 1.4, 108, 3, 0xa85a34, 0x35626a, 0.24, 0.1, 0.3); fx.mist(10.5, -3, -1, 3.4, 4.5, 0xff5a30, 0xff5a30, 0.5, 0.1, 0.4);
   }
 
-  update(g: Game, dt: number, t: number, camX: number) {
+  update(g: Game, dt: number, t: number, camX: number, camY: number) {
+    // Grundhelligkeit und Nebel je Raum
+    const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34 }[room];
+    for (const [l, k] of this.front) l.intensity = k * dim;
+    (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : 0x12262b);
+    this.rooms.update(g, t);
     const k = g.doorOpen, lift = g.player.state === 'force' ? Math.max(0, (k - 0.25) / 0.75) : k;
     this.shutter.position.y = L.wall.door / 2 + lift * lift * 1.95 + (k > 0 && k < 1 ? Math.sin(t * 90) * 0.008 : 0);
     this.lockerDoor.rotation.y = -Math.max(0, g.lockerOpen - 0.3) / 0.7 * 2.1;
@@ -435,16 +455,16 @@ export class World {
     // Die Sonne wandert mit der Kamera mit; über der Wachzone ist sie schon untergegangen
     const sx = Math.round(camX / 7) * 7, night = Math.min(1, Math.max(0, (camX - 27) / 13));
     this.sun.target.position.set(sx, 0, 0); this.sun.position.set(sx - 26, 17, -24);
-    this.sun.color.setHex(0xff8246).lerp(new THREE.Color(0x7fb8d8), night); this.sun.intensity = 5.2 - night * 2.6;
+    this.sun.color.setHex(0xff8246).lerp(new THREE.Color(0x7fb8d8), night); this.sun.intensity = room === 'tunnel' ? 0 : 5.2 - night * 2.6;
     this.search.forEach((m, i) => { m.rotation.z = Math.sin(t * 0.35 + i * 2.1) * 0.45; });
     for (const i of this.items) { i.o.visible = !g.finds.has(i.id); i.o.position.y = i.y + Math.sin(t * 2.2) * 0.07; i.o.children[0].rotation.y = t * 1.6; }
     this.glider.position.y = 2.2 + Math.sin(t * 0.8) * 0.09; this.glider.rotation.z = Math.sin(t * 0.55) * 0.012;
     for (const f of this.fans) f.rotation.y += dt * 26;
     for (const c of this.cars) { c.o.position.x += c.v * dt; if (c.o.position.x > c.x1) c.o.position.x = c.x0; if (c.o.position.x < c.x0) c.o.position.x = c.x1; }
-    this.pool.update(camX, t);
+    this.pool.update(camX, camY, t);
   }
 }
 
-function quad(x: number, y: number, w: number, h: number, z: number) {
+export function quad(x: number, y: number, w: number, h: number, z: number) {
   const g = new THREE.PlaneGeometry(w, h); g.translate(x + w / 2, y + h / 2, z); return g;
 }

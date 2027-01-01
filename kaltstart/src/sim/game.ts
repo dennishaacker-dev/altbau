@@ -1,9 +1,15 @@
 import { Cyberware, IMPLANTS, type ImplantId } from './cyberware';
 import { Guard, type GuardWorld } from './guard';
-import { GUARDS, L, makeSolids } from './level';
+import { DOCKS, GUARDS, H, K, L, ROOMS, STEAM, WAYS, makeSolids, roomAt, steamAt, type Arrival, type RoomId } from './level';
 import { MOVES, Player, T, type GameEvent, type Intent } from './player';
 
-export type Find = 'shard' | 'chip' | 'core';
+export type Find = 'shard' | 'chip' | 'cell' | 'servos' | 'shard2' | 'shard3';
+/** Dauerhaft geöffnete Wege */
+export type Opened = 'door' | 'locker' | 'hatch' | 'grate';
+export interface Save {
+  v: 1; x: number; y: number; finds: Find[]; open: Opened[]; owned: ImplantId[]; installed: ImplantId[];
+  capacity: number; energyMax: number; visited: string[]; time: number; deaths: number; spotted: number; covers: number;
+}
 export interface Prompt { text: string; ok: boolean; x: number; y: number; btn?: 'use' | 'melee' | 'up' }
 export interface Bullet { x: number; y: number; vx: number; vy: number; mine: boolean; life: number }
 /** Einmalige Effekte mit Ort, die die Darstellung abholt */
@@ -17,7 +23,7 @@ export class Game implements GuardWorld {
   bullets: Bullet[] = [];
   sparks: Spark[] = [];
   checkpoint: { x: number; y: number } = { ...L.start };
-  kills = 0;
+  get kills() { return this.guards.filter(g => !g.alive).length; }
   spotted = 0;
   /** Wie oft schon in Deckung: danach ist der Hinweis überflüssig */
   covers = 0;
@@ -29,6 +35,12 @@ export class Game implements GuardWorld {
   finds = new Set<Find>();
   doorOpen = 0;
   lockerOpen = 0;
+  hatchOpen = 0;
+  open = new Set<Opened>();
+  /** Besuchte Felder der Karte; die Wachzone zählt extra */
+  visited = new Set<string>(['hof']);
+  /** Laufender Raumwechsel */
+  private way: Arrival | null = null;
   /** 1 = schwarzes Bild nach Sturz */
   fade = 0;
   docked = false;
@@ -37,6 +49,42 @@ export class Game implements GuardWorld {
   prompt: Prompt | null = null;
   message = '';
   messageT = 0;
+
+  get room(): RoomId { return roomAt(this.player.x); }
+  get here() { const r = this.room; return this.guards.filter(g => roomAt(g.x) === r); }
+
+  save(): Save {
+    const c = this.cyber;
+    return { v: 1, ...this.checkpoint, finds: [...this.finds], open: [...this.open], owned: [...c.owned], installed: [...c.installed], capacity: c.capacity, energyMax: c.energyMax,
+      visited: [...this.visited], time: this.time, deaths: this.deaths, spotted: this.spotted, covers: this.covers };
+  }
+  static load(s: Save) {
+    const g = new Game(), c = g.cyber, p = g.player;
+    g.finds = new Set(s.finds); g.visited = new Set(s.visited); g.time = s.time; g.deaths = s.deaths; g.spotted = s.spotted; g.covers = s.covers;
+    c.owned = new Set(s.owned); c.installed = new Set(s.installed); c.capacity = s.capacity; c.energy = c.energyMax = s.energyMax;
+    for (const o of s.open) g.unlock(o);
+    g.checkpoint = { x: s.x, y: s.y }; p.safe = { ...g.checkpoint }; p.respawn();
+    return g;
+  }
+  private unlock(o: Opened) {
+    this.open.add(o);
+    if (o === 'door') this.doorOpen = 1; else if (o === 'locker') this.lockerOpen = 1; else if (o === 'hatch') this.hatchOpen = 1;
+    const id = { door: 'shutter', hatch: 'hatch', grate: 'grate', locker: '' }[o], s = this.solids.find(s => s.id === id);
+    if (s) s.off = true;
+  }
+  private go(w: Arrival) { if (!this.way) this.way = w; }
+  private arrive(w: Arrival) {
+    const p = this.player;
+    for (const g of this.here) if (g.alive) g.reset();
+    this.bullets = [];
+    // Kontrollpunkt auf festem Boden: bei Schächten neben der Kante bzw. unten am Grund
+    this.checkpoint = w.how === 'climb' ? { x: w.x + w.face * 0.6, y: w.y } : w.how === 'fall' ? { x: w.x, y: 0 } : { x: w.x, y: w.y };
+    p.safe = { ...this.checkpoint };
+    if (w.how === 'climb') p.climbOut(w.x, w.y, w.face); else if (w.how === 'fall') p.fallIn(w.x, w.y, w.face); else { p.respawn(); p.face = w.face; }
+    const r = this.room;
+    if (!this.visited.has(r)) { this.visited.add(r); if (ROOMS[r].hint) this.say(ROOMS[r].hint, 8); }
+    p.events.push('enter', 'save');
+  }
 
   say(text: string, t = 4) { this.message = text; this.messageT = t; }
 
@@ -52,6 +100,14 @@ export class Game implements GuardWorld {
       if (this.fade >= 1) { p.respawn(); p.events.push('respawn'); }
       return p.events;
     }
+    if (this.way) {
+      // Im Fallen läuft die Bewegung weiter, sonst friert die Figur kurz ein
+      if (this.way.how === 'fall') p.step(DT, { ...i, x: 0, shootPressed: false, meleePressed: false }); else { p.prevX = p.x; p.prevY = p.y; }
+      this.prompt = null;
+      this.fade = Math.min(1, this.fade + DT * 5);
+      if (this.fade >= 1) { const w = this.way; this.way = null; this.arrive(w); }
+      return p.events;
+    }
     this.fade = Math.max(0, this.fade - DT * 2.2);
 
     p.taken = this.guards.filter(g => g.alive && g.state === 'cover' && g.spot).map(g => g.spot!.x);
@@ -61,25 +117,30 @@ export class Game implements GuardWorld {
       if (near) p.face = near.x > p.x ? 1 : -1;
     }
     const ambush = i.meleePressed ? this.ambush() : null;
-    if (ambush) { i.meleePressed = false; p.startTakedown(ambush.x > p.x ? 1 : -1); ambush.die(p.face); this.kills++; p.events.push('takedown'); }
+    if (ambush) { i.meleePressed = false; p.startTakedown(ambush.x > p.x ? 1 : -1); ambush.die(p.face); p.events.push('takedown'); }
     p.step(DT, i);
     if (p.events.includes('cover')) this.covers++;
-    if (p.y < -7) p.set('gone');
+    if (p.y < -5.5 && p.state !== 'dead') { if (p.x < 100) this.go(WAYS.shaftDown); else if (p.x < 180) this.go(WAYS.hatchDown); else p.set('gone'); }
+    this.steam();
     this.combat();
     if (p.state === 'dead') {
       if (p.t > 1.5) { this.fade = Math.min(1, this.fade + DT * 5); if (this.fade >= 1) this.revive(); }
       this.prompt = null;
       return p.events;
     }
-    if (p.x > L.zone && this.checkpoint.x < L.zone) { this.checkpoint = { x: L.zone + 0.2, y: 0 }; p.events.push('checkpoint'); this.say('WACHZONE. Geduckt bemerken sie dich viel später. Drück dich an eine Wand und sie übersehen dich.', 7); }
+    if (this.room === 'hof' && p.x > L.zone && this.checkpoint.x < L.zone) {
+      this.checkpoint = { x: L.zone + 0.2, y: 0 }; p.events.push('checkpoint', 'save');
+      if (!this.visited.has('zone')) this.say('WACHZONE. Geduckt bemerken sie dich viel später. Drück dich an eine Wand und sie übersehen dich.', 7);
+      this.visited.add('zone');
+    }
 
     if (p.state === 'force') {
       const k = Math.min(1, p.t / p.forceTime);
-      if (p.forceKind === 'door') this.doorOpen = k; else this.lockerOpen = k;
+      if (p.forceKind === 'door') this.doorOpen = k; else if (p.forceKind === 'hatch') this.hatchOpen = k; else this.lockerOpen = k;
     }
     if (p.events.includes('forced')) {
-      if (p.forceKind === 'door') { this.doorOpen = 1; this.solids.find(s => s.id === 'shutter')!.off = true; }
-      else { this.lockerOpen = 1; this.take('core'); }
+      this.unlock(p.forceKind as Opened); p.events.push('save');
+      if (p.forceKind === 'locker') this.take('cell');
     }
     this.pickups();
     this.interact(i.usePressed);
@@ -150,7 +211,7 @@ export class Game implements GuardWorld {
       }
       if (hit) this.noise(p.x, 3.5);
     }
-    for (const g of this.guards) g.step(DT, this);
+    for (const g of this.here) g.step(DT, this);
     this.bullets = this.bullets.filter(b => {
       const ox = b.x, oy = b.y;
       b.x += b.vx * DT; b.y += b.vy * DT; b.life -= DT;
@@ -165,24 +226,34 @@ export class Game implements GuardWorld {
       return b.life > 0;
     });
     // Außerhalb des Kampfs erholt man sich langsam
-    const danger = this.guards.some(g => g.alive && g.mode === 'fight');
+    const danger = this.here.some(g => g.alive && g.mode === 'fight');
     this.calm = danger || p.hitT < 4 ? 0 : this.calm + DT;
     if (this.calm > 3 && p.alive && p.hp < T.hp) { p.hp++; this.calm = 0; }
   }
   private resolve(g: Guard, r: 'block' | 'break' | 'hurt' | 'dead', x: number, y: number, dir: 1 | -1) {
     this.sparks.push({ k: r === 'block' ? 'clank' : r === 'break' ? 'break' : 'flesh', x, y, dir });
     this.player.events.push(r === 'block' ? 'clank' : r === 'break' ? 'break' : r === 'dead' ? 'kill' : 'hit');
-    if (r === 'dead') this.kills++;
     if (r === 'block' && g.mode !== 'fight') g.hear(this.player.x);
   }
   /** Nach dem Tod: zurück zum Kontrollpunkt, alle Wachen wieder auf Posten */
   private revive() {
     const p = this.player;
-    this.deaths++; this.kills = 0;
+    this.deaths++;
     p.safe = { ...this.checkpoint }; p.respawn(); p.hp = T.hp; p.mag = T.mag; p.reloadT = 0;
     this.cyber.energy = this.cyber.energyMax; this.bullets = [];
-    for (const g of this.guards) g.reset();
+    for (const g of this.here) g.reset();
     p.events.push('respawn');
+  }
+
+  private steam() {
+    const p = this.player;
+    for (const s of STEAM) {
+      const d = Math.abs(p.x - s.x);
+      if (d > 11) continue;
+      const v = steamAt(s, this.time);
+      if (v === 1 && steamAt(s, this.time - DT) < 1) p.events.push('steam');
+      if (v === 1 && d < 0.5 && p.y < 2.6 && p.hitT > 0.9) p.hurt(1, p.x < s.x ? -1 : 1);
+    }
   }
 
   private near(x: number, y: number, r: number) {
@@ -192,21 +263,31 @@ export class Game implements GuardWorld {
   private take(f: Find) {
     if (this.finds.has(f)) return;
     this.finds.add(f);
-    this.player.events.push('pickup');
+    this.player.events.push('pickup', 'save');
     if (f === 'chip') {
       this.cyber.capacity += 1;
-      this.say('NEURALCHIP gefunden: Belastbarkeit +1. An der Station passen jetzt beide Implantate.', 7);
+      this.say('NEURALCHIP gefunden: Belastbarkeit +1. Damit passen zwei Implantate gleichzeitig.', 7);
     } else if (f === 'shard') {
       this.say('DATENSPLITTER: »Wartung Sektor 7: Der Spind auf dem Steg bleibt verschweißt. Befehl von oben.«', 7);
-    } else this.say('PROTOTYP-KERN geborgen. Niemand sollte wissen, dass es den noch gibt.', 7);
+    } else if (f === 'cell') {
+      this.cyber.energyMax += 1; this.cyber.energy = this.cyber.energyMax;
+      this.say('ENERGIEZELLE gefunden: eine Ladung mehr für deine Implantate.', 7);
+    } else if (f === 'servos') {
+      this.cyber.owned.add('legs');
+      this.say('BEINSERVOS gefunden. Bau sie gleich nebenan an der Station ein.', 8);
+    } else if (f === 'shard2') this.say('DATENSPLITTER: »Fahndung an alle Posten: Kurier, allein. Die Person ist egal. Das Paket muss unbeschädigt bleiben.«', 8);
+    else this.say('DATENSPLITTER: »Lieferung 7-113. Absender gelöscht. Empfänger: seit elf Jahren tot.«', 8);
   }
 
   private pickups() {
     if (this.near(L.shard.x, L.shard.y, 0.6)) this.take('shard');
     if (this.near(L.chip.x, L.chip.y, 0.6)) this.take('chip');
+    if (this.near(H.shard.x, H.shard.y, 0.6)) this.take('shard2');
+    if (this.near(K.shard.x, K.shard.y, 0.6)) this.take('shard3');
+    if (this.near(K.servos.x, K.servos.y, 0.7)) this.take('servos');
   }
 
-  private force(kind: 'door' | 'locker', time: number, face: 1 | -1) {
+  private force(kind: 'door' | 'locker' | 'hatch', time: number, face: 1 | -1) {
     if (!this.cyber.spend('arm')) {
       this.player.events.push('denied');
       this.say(this.cyber.has('arm') ? 'Zu wenig Energie. Warte, bis sie sich auflädt.' : 'Zu schwer. Dafür brauchst du einen Kraftarm.', 3);
@@ -221,25 +302,40 @@ export class Game implements GuardWorld {
     const prey = this.ambush();
     if (prey) { this.prompt = { text: 'Lautlos ausschalten', ok: true, x: prey.x, y: prey.y + 2.3, btn: 'melee' }; return; }
     if (p.state !== 'ground') return;
-    const doorX = (L.wall.x0 + L.wall.x1) / 2;
-    if (this.near(L.dock, 0, 1)) {
-      this.prompt = { text: 'Implantate wechseln', ok: true, x: L.dock, y: 2.75 };
-      if (use) { this.docked = true; p.low = p.sneak = false; p.set('use'); p.events.push('dock'); this.cyber.energy = this.cyber.energyMax; }
+    const doorX = (L.wall.x0 + L.wall.x1) / 2, hatchX = (H.hatch.x0 + H.hatch.x1) / 2, dock = DOCKS.find(x => this.near(x, 0, 1));
+    const way = (x: number, y: number, r: number, text: string, top: number, go: () => void) => {
+      if (!this.near(x, y, r)) return false;
+      this.prompt = { text, ok: true, x, y: y + top };
+      if (use) go();
+      return true;
+    };
+    if (dock !== undefined) {
+      this.prompt = { text: 'Implantate wechseln', ok: true, x: dock, y: 2.75 };
+      if (use) { this.docked = true; p.low = p.sneak = false; p.set('use'); p.events.push('dock'); this.cyber.energy = this.cyber.energyMax; this.checkpoint = { x: dock, y: 0 }; }
     } else if (this.doorOpen < 1 && this.near(doorX, 0, 1.2)) {
       this.prompt = { text: arm ? 'Tor aufstemmen' : 'Tor klemmt: Kraftarm nötig', ok: arm, x: p.x, y: 2.25 };
       if (use) this.force('door', 1.9, p.x < doorX ? 1 : -1);
     } else if (this.lockerOpen < 1 && this.near(L.locker.x, L.locker.y, 0.9)) {
       this.prompt = { text: arm ? 'Spind aufreißen' : 'Verschweißt: Kraftarm nötig', ok: arm, x: L.locker.x, y: L.locker.y + 2.45 };
       if (use) this.force('locker', 1.2, p.x <= L.locker.x ? 1 : -1);
-    } else if (this.near(L.exit, 0, 0.9)) {
-      this.prompt = { text: 'Aufzug nehmen', ok: true, x: L.exit, y: 2.9 };
-      if (use) { this.done = true; p.events.push('exit'); }
+    } else if (this.hatchOpen < 1 && this.near(hatchX, 0, 2.7)) {
+      this.prompt = { text: arm ? 'Lastentor aufstemmen' : 'Lastentor klemmt: Kraftarm nötig', ok: arm, x: p.x, y: 2.25 };
+      if (use) this.force('hatch', 1.9, p.x < hatchX ? 1 : -1);
+    } else if (this.near(H.gate - 1, 0, 1.4)) {
+      this.prompt = { text: 'Lichtschranken: Tarnhaut nötig', ok: false, x: H.gate - 1, y: 2.9 };
+    } else if (way(L.exit, 0, 0.9, 'Aufzug nach oben', 2.9, () => this.go(WAYS.toHalle))
+      || way(H.lift, 0, 0.9, 'Aufzug zur Wachzone', 2.9, () => this.go(WAYS.toZone))
+      || way(K.right - 0.7, K.down.c.y, 0.9, 'In die Halle klettern', 2.3, () => this.go(WAYS.hatchUp))
+      || way(K.up.x1 - 0.5, K.up.b.y, 0.9, this.open.has('grate') ? 'In den Hof klettern' : 'Gitter aufstoßen', 2.3, () => { this.unlock('grate'); this.go(WAYS.shaftUp); })
+      || way(H.roof, H.ledge.y, 0.9, 'Auf die Dächer', 2.9, () => { this.done = true; p.events.push('exit'); })) {
+      // erledigt
     } else if (this.covers < 2 && p.wall) this.prompt = { text: 'An die Wand drücken', ok: true, x: p.x, y: p.y + 2.3, btn: 'up' };
   }
 
   toggle(id: ImplantId) {
+    if (!this.cyber.owned.has(id)) return { r: 'load' as const, name: IMPLANTS[id].name };
     const r = this.cyber.toggle(id);
     return { r, name: IMPLANTS[id].name };
   }
-  undock() { this.docked = false; this.player.set('ground'); }
+  undock() { this.docked = false; this.player.set('ground'); this.player.safe = { ...this.checkpoint }; }
 }

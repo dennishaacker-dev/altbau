@@ -2,15 +2,20 @@ import { IMPLANTS, SLOTS, type ImplantId } from './sim/cyberware';
 import type { Find, Game } from './sim/game';
 import { T } from './sim/player';
 import type { Input } from './input';
+import { ROOMS } from './sim/level';
+import { drawMap } from './map';
 
 const $ = (id: string) => document.getElementById(id)!;
-const FINDS: [Find, string][] = [['shard', 'Datensplitter'], ['chip', 'Neuralchip'], ['core', 'Prototyp-Kern']];
+const FINDS: [Find, string][] = [['shard', 'Datensplitter'], ['chip', 'Neuralchip'], ['cell', 'Energiezelle'], ['servos', 'Beinservos'], ['shard2', 'Fahndungsbefehl'], ['shard3', 'Lieferschein']];
 export type Screen = 'title' | 'pause' | 'dock' | 'end' | null;
 
 export class Ui {
   screen: Screen = null;
   sel: ImplantId = 'arm';
   note = '';
+  /** Gibt es einen Spielstand? */
+  saved = false;
+  onNew = () => {};
   onGo = () => {}; onPick = (_id: ImplantId) => {}; onLeave = () => {};
   private cache = new Map<string, string>();
   private denyT = 0;
@@ -29,17 +34,17 @@ export class Ui {
     if (!s) { this.set('panel', ''); return; }
     const k = (b: Parameters<Input['label']>[0]) => `<kbd>${input.label(b)}</kbd>`, pad = input.device === 'pad', touch = input.device === 'touch'; // TOUCH: nur `touch`
     if (s === 'title' || s === 'pause') {
-      const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">Sektor 7, Wartungshof. Finde einen Weg durch die Wachzone zum Aufzug.</p>
-        ${touch ? '<p class="sub">Links laufen, nach unten: ducken, nach oben: in Deckung. A springen, B rollen, X benutzen, Y schlagen, R schießen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
+      const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">${s === 'title' ? 'Du lieferst Pakete aus. Für dieses hier jagt dich der ganze Sektor.' : `${ROOMS[g.room].name}. Gespeichert wird an Stationen und beim Raumwechsel.`}</p>${s === 'pause' ? drawMap(g) : ''}
+        ${touch ? '<p class="sub hint">Links laufen, nach unten: ducken, nach oben: in Deckung. A springen, B rollen, X benutzen, Y schlagen, R schießen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
         <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken an/aus, Kante loslassen</span><kbd>${pad ? 'Stick ↑' : 'W'}</kbd><span>An Wänden in Deckung</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span></div>`}
-        <button class="go">${s === 'title' ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
-      if (this.set('panel', html)) this.bind('.go', () => this.onGo());
+        <button class="go">${s === 'title' && !this.saved ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button>${s === 'title' && this.saved ? `<button class="go new">Neues Spiel${touch ? '' : `: ${input.label('use')}`}</button>` : ''}</div>`;
+      if (this.set('panel', html)) { this.bind('.go', () => this.onGo()); if (s === 'title' && this.saved) this.bind('.new', () => this.onNew()); }
     } else if (s === 'dock') {
       const c = g.cyber;
       const html = `<div class="box"><h2>Kalibrierung</h2>
         <div class="load"><span>Belastung ${c.load} von ${c.capacity}</span><div>${Array.from({ length: c.capacity }, (_, i) => `<i class="${i < c.load ? 'f' : ''}"></i>`).join('')}</div></div>
         ${SLOTS.map(sl => {
-          const im = Object.values(IMPLANTS).find(i => i.slot === sl.id);
+          const im = Object.values(IMPLANTS).find(i => i.slot === sl.id && c.owned.has(i.id));
           return im ? `<button class="slot ${im.id === this.sel ? 'sel' : ''}" data-id="${im.id}"><span class="s">${sl.name}</span><span>${im.name}</span><span class="${c.has(im.id) ? 'on' : 's'}">${c.has(im.id) ? 'aktiv' : `Last ${im.load}`}</span><p>${im.text}<br>${im.use}</p></button>`
             : `<div class="slot empty"><span>${sl.name}</span><span>kein Modul</span></div>`;
         }).join('')}
@@ -49,7 +54,7 @@ export class Ui {
       document.querySelectorAll<HTMLElement>('.slot[data-id]').forEach(e => e.onclick = () => { this.sel = e.dataset.id as ImplantId; this.onPick(this.sel); });
     } else {
       const m = Math.floor(g.time / 60), sec = Math.floor(g.time % 60).toString().padStart(2, '0');
-      const html = `<div class="box"><h2>Wartungshof verlassen</h2><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Wachen ausgeschaltet</span><span>${g.kills} von ${g.guards.length}</span></li><li><span>Entdeckt worden</span><span>${g.spotted ? `${g.spotted}-mal` : 'nie'}</span></li><li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
+      const html = `<div class="box"><h2>Ende dieser Fassung</h2><p class="sub">Hinter der Tür liegen die Dächer. Dort geht es als Nächstes weiter.</p><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Wachen ausgeschaltet</span><span>${g.kills} von ${g.guards.length}</span></li><li><span>Entdeckt worden</span><span>${g.spotted ? `${g.spotted}-mal` : 'nie'}</span></li><li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
         <button class="go">Noch einmal${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
       if (this.set('panel', html)) this.bind('.go', () => this.onGo());
     }

@@ -49,12 +49,83 @@ export const L = {
   ] as Wall[],
   exit: 71.5,
   left: -20, right: 75,
+  /** Gitter im Schacht: lässt sich nur vom Kühltunnel aus öffnen */
+  grate: -2.6,
 };
+
+/** Umschlaghalle: liegt in derselben Welt weit rechts, damit alle Systeme ohne Sonderfälle laufen */
+export const H = {
+  left: 120, right: 160, lift: 123, dock: 128.6,
+  hatch: { x0: 134, x1: 137 },
+  box: { x0: 140, x1: 145, h: 2.6 },
+  hang: { x0: 147, x1: 152, y0: 3.2, y: 5.8 },
+  walk: { x0: 136, x1: 145, y0: 8.7, y: 9 },
+  ledge: { x0: 120, x1: 133.4, y0: 13.5, y: 13.9 },
+  roof: 122.6, shard: { x: 136.9, y: 9 },
+  gate: 155.6,
+};
+/** Kühltunnel: man kommt rechts herunter und steigt links wieder auf */
+export const K = {
+  left: 202, right: 252, top: 3.4,
+  /** Rechter Schacht: Stufen, die ohne Implantat gehen */
+  down: { x0: 248, a: { x0: 250.8, y: 3 }, b: { x1: 249.2, y: 6.1 }, c: { x0: 250.6, y: 9.2 } },
+  /** Linker Schacht: Abstände von 4,9 m schaffen nur die Beinservos */
+  up: { x1: 205.6, a: { x1: 203.2, y: 4.9 }, b: { x0: 204.6, y: 9.8 } },
+  crawl: { x0: 227, x1: 231.5, y: 1.1 },
+  crate: { x0: 245, x1: 246.2, h: 1.05 },
+  servos: { x: 213.4, y: 0 }, dock: 209.4, shard: { x: 232.6, y: 0 },
+};
+L.walls.push(
+  { x0: 124.9, x1: 127, y: 0, h: 3, look: 'panel' },
+  { x0: 137.3, x1: 139.9, y: 0, h: 2.9, look: 'cold' },
+  { x0: 145.4, x1: 153.4, y: 0, h: 2.9, look: 'cargo' },
+  { x0: 137.9, x1: 143.2, y: 9, h: 2.8, look: 'warm', doors: [140.5] },
+  { x0: 123.8, x1: 132.6, y: 13.9, h: 2.8, look: 'cold' },
+  { x0: 238, x1: 242.4, y: 0, h: 2.9, look: 'machine' },
+  { x0: 217.2, x1: 219.8, y: 0, h: 2.8, look: 'cold' },
+  { x0: 222.2, x1: 226.4, y: 0, h: 2.8, look: 'corr', doors: [224.2] },
+);
+
+export type RoomId = 'hof' | 'halle' | 'tunnel';
+export const ROOMS: Record<RoomId, { name: string; left: number; right: number; hint: string }> = {
+  hof: { name: 'Wartungshof', left: L.left, right: L.right, hint: '' },
+  halle: { name: 'Umschlaghalle', left: H.left, right: H.right, hint: 'UMSCHLAGHALLE. Drei Ausgänge: das Lastentor im Boden, der Sims hoch oben und der Gang mit den Lichtschranken.' },
+  tunnel: { name: 'Kühltunnel', left: K.left, right: K.right, hint: 'KÜHLTUNNEL. Der Dampf kommt im Takt. Warte ihn ab oder rolle hindurch.' },
+};
+export const roomAt = (x: number): RoomId => (x < 100 ? 'hof' : x < 180 ? 'halle' : 'tunnel');
+export const DOCKS = [L.dock, H.dock, K.dock];
+
+/** Ankunft: gehend, aus einem Schacht kletternd (x = Kante) oder fallend */
+export interface Arrival { x: number; y: number; how: 'walk' | 'climb' | 'fall'; face: 1 | -1 }
+export const WAYS = {
+  toHalle: { x: H.lift, y: 0, how: 'walk', face: 1 },
+  toZone: { x: L.exit, y: 0, how: 'walk', face: -1 },
+  hatchDown: { x: 249.9, y: 10.6, how: 'fall', face: -1 },
+  hatchUp: { x: H.hatch.x0, y: 0, how: 'climb', face: -1 },
+  shaftUp: { x: L.pit.x1, y: 0, how: 'climb', face: 1 },
+  shaftDown: { x: 203.9, y: 11, how: 'fall', face: 1 },
+} satisfies Record<string, Arrival>;
+
+/** Dampfdüsen: `on` Sekunden Dampf, `off` Sekunden Pause */
+export interface Steam { x: number; on: number; off: number; phase: number }
+export const STEAM: Steam[] = [
+  { x: 243.6, on: 1.3, off: 2, phase: 0 },
+  { x: 236.6, on: 1.3, off: 1.8, phase: 0 }, { x: 234.4, on: 1.3, off: 1.8, phase: 1.55 },
+  { x: 229.2, on: 1.1, off: 3.2, phase: 0 },
+];
+/** 0 = aus, 0 bis 0,3 = kündigt sich an, 1 = heiß */
+export function steamAt(s: Steam, t: number) {
+  const c = (t + s.phase) % (s.on + s.off);
+  return c < s.on ? 1 : Math.max(0, 0.3 * (1 - (s.on + s.off - c) / 0.6));
+}
 
 export const GUARDS: GuardSpec[] = [
   { kind: 'gun', a: 43.9, b: 49.2, lo: 42.7, hi: 50.1, y: 0 },
   { kind: 'gun', a: 51.6, b: 56, lo: 50.9, hi: 56.6, y: L.ramp.h },
   { kind: 'shield', a: 64.8, b: 69.5, lo: 64.05, hi: 70, y: 0 },
+  { kind: 'gun', a: 146.6, b: 152.4, lo: 145.4, hi: 153.2, y: 0 },
+  { kind: 'gun', a: 138, b: 142.6, lo: 136.5, hi: 144.5, y: H.walk.y },
+  { kind: 'shield', a: 217.6, b: 224.6, lo: 216.4, hi: 226.4, y: 0 },
 ];
 
 /** Wand hinter dieser Stelle, an die man sich drücken kann */
@@ -77,5 +148,29 @@ export function makeSolids(): Solid[] {
     { id: 'gantry', x0: L.gantry.x0, y0: L.gantry.y0, x1: L.gantry.x1, y1: L.gantry.y },
     { id: 'cover2', x0: L.cover2.x0, y0: 0, x1: L.cover2.x1, y1: L.cover2.h },
     { id: 'catwalk', x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y },
+    { id: 'grate', x0: L.pit.x0, y0: L.grate - 0.3, x1: L.pit.x1, y1: L.grate },
+    // Umschlaghalle
+    { id: 'hFloorA', x0: H.left - 4, y0: -12, x1: H.hatch.x0, y1: 0 },
+    { id: 'hFloorB', x0: H.hatch.x1, y0: -12, x1: H.right + 4, y1: 0 },
+    { id: 'hatch', x0: H.hatch.x0, y0: -0.3, x1: H.hatch.x1, y1: 0 },
+    { id: 'hBoundL', x0: H.left - 2, y0: 0, x1: H.left, y1: 30, grab: false },
+    { id: 'hGate', x0: H.gate, y0: 0, x1: H.right, y1: 30, grab: false },
+    { id: 'hBox', x0: H.box.x0, y0: 0, x1: H.box.x1, y1: H.box.h },
+    { id: 'hHang', x0: H.hang.x0, y0: H.hang.y0, x1: H.hang.x1, y1: H.hang.y },
+    { id: 'hWalk', x0: H.walk.x0, y0: H.walk.y0, x1: H.walk.x1, y1: H.walk.y },
+    { id: 'hLedge', x0: H.ledge.x0, y0: H.ledge.y0, x1: H.ledge.x1, y1: H.ledge.y },
+    // Kühltunnel
+    { id: 'kFloor', x0: K.left - 2, y0: -12, x1: K.right + 2, y1: 0 },
+    { id: 'kBoundL', x0: K.left - 2, y0: 0, x1: K.left, y1: 20, grab: false },
+    { id: 'kBoundR', x0: K.right, y0: 0, x1: K.right + 2, y1: 20, grab: false },
+    { id: 'kRock', x0: K.up.x1, y0: K.top, x1: K.down.x0, y1: 20, grab: false },
+    { id: 'kRoof', x0: K.left, y0: 14, x1: K.right, y1: 20, grab: false },
+    { id: 'kCrawl', x0: K.crawl.x0, y0: K.crawl.y, x1: K.crawl.x1, y1: K.top, grab: false },
+    { id: 'kCrate', x0: K.crate.x0, y0: 0, x1: K.crate.x1, y1: K.crate.h },
+    { id: 'kDa', x0: K.down.a.x0, y0: 0, x1: K.right, y1: K.down.a.y },
+    { id: 'kDb', x0: K.down.x0, y0: K.down.b.y - 0.4, x1: K.down.b.x1, y1: K.down.b.y },
+    { id: 'kDc', x0: K.down.c.x0, y0: K.down.c.y - 0.4, x1: K.right, y1: K.down.c.y },
+    { id: 'kUa', x0: K.left, y0: K.up.a.y - 0.4, x1: K.up.a.x1, y1: K.up.a.y },
+    { id: 'kUb', x0: K.up.b.x0, y0: K.up.b.y - 0.4, x1: K.up.x1, y1: K.up.b.y },
   ];
 }

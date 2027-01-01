@@ -117,6 +117,10 @@ export class Character {
     add(chest, cyl(0.135, 0.165, 0.13, 1, 1.15), fur, -0.02, 0.48, 0, 0.12); add(chest, box(0.11, 0.1, 0.3), fur, -0.1, 0.5, 0, 0.25);
     for (const z of [-0.2, 0.2]) add(chest, new THREE.IcosahedronGeometry(0.088, 1), coat, 0, 0.4, z);
     add(chest, box(0.05, 0.3, 0.2), coatD, -0.14, 0.24, 0);
+    if (hero) { // Kuriertasche mit dem Paket
+      add(chest, box(0.15, 0.27, 0.25), leather, -0.23, 0.2, 0, 0.1); add(chest, box(0.16, 0.05, 0.27), metal, -0.235, 0.27, 0, 0.1); add(chest, box(0.155, 0.03, 0.1), glow(2.4, 1.1, 0.25), -0.235, 0.16, 0, 0.1);
+      add(chest, box(0.03, 0.44, 0.05), leather, 0.155, 0.24, 0.02, 0, );
+    }
     // Kopf
     head.position.set(0.015, 0.53, 0); chest.add(head);
     add(head, cyl(0.055, 0.065, 0.12), skin, 0, 0.0);

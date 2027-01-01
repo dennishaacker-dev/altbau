@@ -38,6 +38,8 @@ export class Cyberware {
   capacity = 3;
   energyMax = 3;
   energy = 3;
+  /** Gefundene Module; nur die lassen sich einbauen */
+  owned = new Set<ImplantId>(['arm']);
   installed = new Set<ImplantId>();
 
   get load() {

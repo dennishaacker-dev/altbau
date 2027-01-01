@@ -8,8 +8,8 @@ import { Fx } from './render/fx';
 import { makePost } from './render/post';
 import { World } from './render/world';
 import { IMPLANTS } from './sim/cyberware';
-import { DT, Game } from './sim/game';
-import { GUARDS, L } from './sim/level';
+import { DT, Game, type Save } from './sim/game';
+import { GUARDS, L, ROOMS } from './sim/level';
 import { idle, type GameEvent } from './sim/player';
 import { Ui } from './ui';
 import { initTouch, isTouch, viewHeight } from './touch'; // TOUCH
@@ -29,6 +29,11 @@ world.scene.traverse(o => { if (o instanceof THREE.Light) o.layers.enable(CHAR_L
 const post = makePost(renderer, world.scene, cam);
 const input = new Input(), ui = new Ui(), sound = new Sound();
 let game = new Game();
+/** Spielstand liegt im Browser; ohne Speicherrecht läuft das Spiel trotzdem */
+const SLOT = 'kaltstart-1';
+const readSave = (): Save | null => { try { const s = JSON.parse(localStorage.getItem(SLOT) ?? 'null') as Save | null; return s?.v === 1 ? s : null; } catch { return null; } };
+const writeSave = (s: Save | null) => { try { if (s) localStorage.setItem(SLOT, JSON.stringify(s)); else localStorage.removeItem(SLOT); } catch { /* kein Speicher */ } };
+ui.saved = !!readSave();
 
 let W = 1, H = 1, quality = 1;
 function resize() {
@@ -69,15 +74,26 @@ function onEvent(e: GameEvent) {
     case 'kill': case 'takedown': case 'break': shake = 0.16; hold = 0.09; input.rumble(0.7, 0.5, 160); break;
     case 'hurt': shake = 0.2; hit = 1; input.rumble(0.9, 0.6, 220); break;
     case 'die': shake = 0.3; hit = 1.5; input.rumble(1, 1, 450); break;
-    case 'dock': ui.note = ''; ui.show('dock', game, input); break;
-    case 'exit': ui.show('end', game, input); break;
+    case 'dock': input.clear(); ui.note = ''; ui.sel = game.cyber.owned.has('legs') && !game.cyber.has('legs') ? 'legs' : 'arm'; ui.show('dock', game, input); break;
+    case 'save': writeSave(game.save()); break;
+    case 'enter': look.set(p.x + p.face * 1.3, Math.max(FLOOR, p.y) + 2.95, 0); break;
+    case 'exit': writeSave(null); ui.saved = false; ui.show('end', game, input); break;
     case 'respawn': hit = 1; break;
   }
 }
 
+/** Tiefster Punkt, dem die Kamera folgt: das Gitter im Schacht */
+const FLOOR = -2.6;
+function begin(g: Game) { game = g; const p = g.player; look.set(p.x + 3, Math.max(FLOOR, p.y) + 2.4, 0); }
+ui.onNew = () => {
+  sound.start(); input.clear(); begin(new Game()); writeSave(null); ui.saved = false;
+  game.say('Eine Lieferung wie jede andere, dachtest du. Jetzt suchen sie dich im ganzen Sektor. Bring das Paket zum Kontrollturm.', 9);
+  ui.show(null, game, input);
+};
 ui.onGo = () => {
   sound.start(); input.clear();
-  if (ui.screen === 'end') { game = new Game(); look.set(L.start.x + 3, 2.4, 0); }
+  if (ui.screen === 'end' || (ui.screen === 'title' && !ui.saved)) { ui.onNew(); return; }
+  if (ui.screen === 'title') { const s = readSave(); if (s) begin(Game.load(s)); }
   ui.show(null, game, input);
 };
 ui.onPick = id => {
@@ -86,17 +102,18 @@ ui.onPick = id => {
   ui.note = r === 'load' ? `${name}: Belastung zu hoch. Bau erst ein anderes Modul aus.` : '';
   if (r === 'in') { hit = 0.6; input.rumble(0.5, 0.5, 200); }
 };
-ui.onLeave = () => { game.undock(); ui.show(null, game, input); input.clear(); for (const id of game.cyber.installed) game.say(`${IMPLANTS[id].name}: ${IMPLANTS[id].use}.`, 6); };
+ui.onLeave = () => { game.undock(); writeSave(game.save()); ui.show(null, game, input); input.clear(); for (const id of game.cyber.installed) game.say(`${IMPLANTS[id].name}: ${IMPLANTS[id].use}.`, 6); };
 
 function menus() {
   if (ui.screen === 'dock') {
-    if (input.hit('up') || input.hit('down')) { ui.sel = ui.sel === 'arm' ? 'legs' : 'arm'; ui.note = ''; sound.play('ui'); }
+    if (input.hit('up') || input.hit('down')) { ui.sel = ui.sel === 'arm' && game.cyber.owned.has('legs') ? 'legs' : 'arm'; ui.note = ''; sound.play('ui'); }
     if (input.hit('jump') || input.hit('use')) ui.onPick(ui.sel);
     if (input.hit('roll') || input.hit('menu')) ui.onLeave();
   } else if (ui.screen) {
     const back = ui.screen === 'pause' && input.hit('menu');
     if (input.hit('jump') || back) ui.onGo();
-  } else if (input.hit('menu')) ui.show('pause', game, input);
+    else if (ui.screen === 'title' && ui.saved && input.hit('use')) ui.onNew();
+  } else if (input.hit('menu')) { input.clear(); ui.show('pause', game, input); }
   ui.render(game, input);
 }
 
@@ -125,9 +142,12 @@ function draw(dt: number) {
   const narrow = Math.max(1, 1.45 / cam.aspect);
   zoom += ((ui.screen === 'dock' ? 0.68 : 1) - zoom) * (1 - Math.exp(-3 * dt));
   const half = Math.tan(FOV * Math.PI / 360) * DIST * narrow * cam.aspect;
-  let tx = rx + p.face * 1.3 + p.vx * 0.22, ty = Math.max(-0.4, ry) + 2.95;
+  let tx = rx + p.face * 1.3 + p.vx * 0.22, ty = Math.max(FLOOR, ry) + 2.95;
   if (ui.screen === 'dock') { tx = rx + half * 0.25; ty = ry + 1.25; }
-  else tx = Math.min(L.right - half + 1.5, Math.max(L.left + half - 2, tx));
+  else {
+    // In den engen Schächten des Tunnels darf die Kamera bis an die Wand
+    const r = ROOMS[game.room], pad = game.room === 'hof' ? 1.5 : 3; tx = Math.min(r.right - half + pad, Math.max(r.left + half - pad, tx));
+  }
   look.x += (tx - look.x) * (1 - Math.exp(-2.8 * dt)); look.y += (ty - look.y) * (1 - Math.exp(-(p.vy < -8 ? 7 : 3.2) * dt));
   shake *= Math.exp(-7 * dt); hit *= Math.exp(-4 * dt);
   const sx = Math.sin(time * 71) * shake, sy = Math.cos(time * 83) * shake;
@@ -167,7 +187,7 @@ function draw(dt: number) {
     }
   }
   fx.lines(lines);
-  world.update(game, dt, time, look.x);
+  world.update(game, dt, time, look.x, look.y);
   hero.update(p, game.cyber, dt, time, renderer, rx, ry);
   squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x, g.shield && !g.shieldUp && g.state !== 'hurt'); });
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));

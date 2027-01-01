@@ -73,13 +73,11 @@ describe('Raum 1', () => {
     expect(play(g, 0.9, (_g, i) => { i.jump = true; }, g => g.player.y > 2)).toBe(false);
   });
 
-  it('Sturz in den Schacht setzt an den letzten sicheren Punkt zurück', () => {
-    const g = new Game(); at(g, 7);
-    let fell = false;
-    play(g, 8, (g, i) => { fell ||= g.player.state === 'gone'; i.x = fell ? 0 : g.player.state === 'air' ? 0.3 : 1; i.y = fell ? 0 : -1; }, () => false);
-    expect(fell).toBe(true);
-    expect(g.player.y).toBe(0);
-    expect(g.player.x).toBeLessThan(L.pit.x0);
+  it('Sturz in den Schacht landet auf dem Gitter, und man kommt ohne Implantat wieder hinaus', () => {
+    const g = new Game(); at(g, 10);
+    expect(play(g, 3, () => {}, g => g.player.state === 'ground' && g.player.y < -2)).toBe(true);
+    expect(play(g, 8, (_g, i, n) => { i.x = 1; i.jump = n % 90 < 60; }, g => g.player.y === 0 && g.player.x > L.pit.x1)).toBe(true);
+    expect(g.room).toBe('hof'); expect(g.player.hp).toBe(3);
   });
 });
 

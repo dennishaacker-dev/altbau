@@ -9,6 +9,9 @@ export interface Solid {
   off?: boolean;
 }
 
+/** Wand direkt am Weg: überall davor kann man in Deckung gehen. `doors`: Türen zur Zierde */
+export interface Wall { x0: number; x1: number; y: number; h: number; look: 'brick' | 'panel' | 'warm' | 'corr' | 'cold' | 'machine' | 'cargo'; doors?: number[] }
+
 export const L = {
   start: { x: -17.5, y: 0 },
   pit: { x0: 8.8, x1: 12.2 },
@@ -27,8 +30,23 @@ export const L = {
   ramp: { x0: 50.5, x1: 57, y0: 1.1, h: 2.6 },
   gantry: { x0: 42.7, x1: 58.2, y0: 6.1, y: 6.4 },
   cover2: { x0: 62.4, x1: 63.7, h: 1.05 },
-  /** Hauseingänge, in die man sich drücken kann */
-  niches: [{ x: 39.9, y: 0 }, { x: 47, y: 0 }, { x: 52.2, y: 2.6 }, { x: 68.9, y: 0 }],
+  /** Die Lücken dazwischen sind Absicht: dort sieht man die Stadt und ist ungeschützt */
+  walls: [
+    { x0: -19.9, x1: -14.9, y: 0, h: 3, look: 'brick', doors: [-17.9] },
+    { x0: -10.7, x1: -7.2, y: 0, h: 2.3, look: 'corr' },
+    { x0: -3.4, x1: -0.2, y: 0, h: 2.8, look: 'warm' },
+    { x0: 5, x1: 8.6, y: 0, h: 3, look: 'corr', doors: [6.4] },
+    { x0: 16.3, x1: 18.9, y: 0, h: 2.9, look: 'panel' },
+    { x0: 20.1, x1: 24.8, y: 0, h: 2.8, look: 'machine' },
+    { x0: 26.1, x1: 27.9, y: 0, h: 2.8, look: 'cold' },
+    { x0: 20.3, x1: 23.4, y: 5.2, h: 2.9, look: 'cold' },
+    { x0: 28.8, x1: 37.2, y: 0, h: 3, look: 'panel', doors: [33] },
+    { x0: 38.8, x1: 42.9, y: 0, h: 2.9, look: 'brick', doors: [39.9] },
+    { x0: 45.2, x1: 50.2, y: 0, h: 2.7, look: 'cargo' },
+    { x0: 51, x1: 56.6, y: 2.6, h: 2.9, look: 'cold', doors: [52.4] },
+    { x0: 57.5, x1: 63.9, y: 0, h: 3, look: 'cold', doors: [60] },
+    { x0: 64.5, x1: 70, y: 0, h: 3, look: 'warm', doors: [68.4] },
+  ] as Wall[],
   exit: 71.5,
   left: -20, right: 75,
 };
@@ -38,6 +56,9 @@ export const GUARDS: GuardSpec[] = [
   { kind: 'gun', a: 51.6, b: 56, lo: 50.9, hi: 56.6, y: L.ramp.h },
   { kind: 'shield', a: 64.8, b: 69.5, lo: 64.05, hi: 70, y: 0 },
 ];
+
+/** Wand hinter dieser Stelle, an die man sich drücken kann */
+export const wallAt = (x: number, y: number) => L.walls.find(w => x > w.x0 + 0.25 && x < w.x1 - 0.25 && Math.abs(w.y - y) < 0.1);
 
 export function makeSolids(): Solid[] {
   const c = L.crate, d = L.duct, k = L.container, w = L.wall, s = L.catwalk;

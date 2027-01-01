@@ -1,6 +1,6 @@
 import type { Actor, Move, State } from './actor';
 import type { Cyberware } from './cyberware';
-import { L, type Solid } from './level';
+import { wallAt, type Solid } from './level';
 
 export interface Intent {
   x: number;
@@ -58,7 +58,7 @@ export class Player implements Actor {
   sneak = false;    // Ducken ist eingeschaltet (Umschalter)
   tight = false;
   private downHeld = false;
-  /** Restzeit, in der man sich aus der Nische lehnt */
+  /** Restzeit, in der man sich von der Wand löst */
   outT = 0;
   private peek = 0;
   travel = 0;       // zurückgelegte Strecke, treibt den Laufzyklus
@@ -106,12 +106,12 @@ export class Player implements Actor {
   get grounded() { return this.state !== 'air' && this.state !== 'hang' && this.state !== 'climb' && this.state !== 'gone'; }
   get alive() { return this.state !== 'dead'; }
   get aiming() { return this.drawnT > 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'land' || (this.state === 'cover' && this.outT > 0)); }
-  /** In der Nische: unsichtbar für Streifen und für Kugeln nicht zu treffen */
+  /** An der Wand: unsichtbar für Streifen und für Kugeln nicht zu treffen */
   get hidden() { return this.state === 'cover' && this.outT <= 0 && this.t > 0.12; }
-  /** Von einer Wache besetzte Nischen */
+  /** Stellen, an denen schon eine Wache an der Wand steht */
   taken: number[] = [];
-  /** Freie Nische in Reichweite */
-  get niche() { return L.niches.find(n => !this.taken.includes(n.x) && Math.abs(n.x - this.x) < 0.7 && Math.abs(n.y - this.y) < 0.1); }
+  /** Wand im Rücken und Platz daran */
+  get wall() { return !!wallAt(this.x, this.y) && !this.taken.some(x => Math.abs(x - this.x) < 0.8); }
   /** Unverwundbar in der Mitte der Rolle */
   get evading() { return (this.state === 'roll' && this.t > 0.03 && this.t < 0.44) || this.state === 'gone'; }
   get h() { return this.low || this.state === 'roll' ? T.hLow : T.h; }
@@ -237,14 +237,13 @@ export class Player implements Actor {
     this.downHeld = this.downHeld ? i.y < -0.35 : i.y < -0.7;
     if (down && (this.state === 'ground' || this.state === 'roll' || this.state === 'land' || this.state === 'melee')) this.sneak = !this.sneak;
     if (i.y > 0.7 && this.state === 'ground') {
-      const n = this.niche;
-      if (n && Math.abs(i.x) < 0.5 && this.t > 0.15 && this.canStand()) {
+      if (this.wall && Math.abs(i.x) < 0.5 && this.t > 0.15 && this.canStand()) {
         this.vx = 0; this.low = this.sneak = false; this.drawnT = 0; this.outT = this.peek = 0;
         this.set('cover'); this.events.push('cover');
       }
       this.sneak = false;
     }
-    const back = this.state !== 'cover' ? 0 : this.outT > 0 ? -0.5 : -1.1;
+    const back = this.state !== 'cover' ? 0 : this.outT > 0 ? -0.7 : -1.5;
     this.z = approach(this.z, back, 7 * dt);
     this.tight = this.low && !this.canStand();
     if (i.jumpPressed) this.buffered = 0;
@@ -371,8 +370,6 @@ export class Player implements Actor {
         break;
       }
       case 'cover': {
-        const n = this.niche;
-        if (n) this.x = approach(this.x, n.x, 3 * dt);
         this.vx = 0;
         if (i.rollPressed) this.beginRoll(ax);
         else if (this.buffered < T.buffer) this.jump();

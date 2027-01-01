@@ -31,7 +31,7 @@ export class Ui {
     if (s === 'title' || s === 'pause') {
       const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">Sektor 7, Wartungshof. Finde einen Weg durch die Wachzone zum Aufzug.</p>
         ${touch ? '<p class="sub">Links laufen, nach unten: ducken, nach oben: in Deckung. A springen, B rollen, X benutzen, Y schlagen, R schießen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
-        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken an/aus, Kante loslassen</span><kbd>${pad ? 'Stick ↑' : 'W'}</kbd><span>In Hauseingängen in Deckung</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span></div>`}
+        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken an/aus, Kante loslassen</span><kbd>${pad ? 'Stick ↑' : 'W'}</kbd><span>An Wänden in Deckung</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span></div>`}
         <button class="go">${s === 'title' ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
       if (this.set('panel', html)) this.bind('.go', () => this.onGo());
     } else if (s === 'dock') {

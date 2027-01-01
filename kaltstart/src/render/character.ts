@@ -292,8 +292,8 @@ export class Character {
     const n = hero ? Math.max(1, Math.round(dt * 90)) : 0; for (let i = 0; i < n; i++) this.simCloth(dt / n, time, player);
 
     this.quad.position.set(rx, ry + MID, 0.06 + player.z);
-    // im Schatten der Nische
-    const uni = (this.quad.material as THREE.ShaderMaterial).uniforms; uni.shade.value = 1 - 0.5 * Math.min(1, Math.max(0, (-player.z - 0.5) / 0.6));
+    // im Schatten unter dem Vordach
+    const uni = (this.quad.material as THREE.ShaderMaterial).uniforms; uni.shade.value = 1 - 0.5 * Math.min(1, Math.max(0, (-player.z - 0.7) / 0.8));
     (this.quad.material as THREE.ShaderMaterial).uniforms.hit.value = Math.max(0, 1 - player.hitT / 0.14) * 0.85;
     this.visor.color.setRGB(6, 0.7, 0.3).multiplyScalar(player.state === 'dead' ? Math.max(0.03, 1 - player.t) : 1);
     const boost = Math.max(0, 1 - player.servoT / 0.5), energy = cyber?.energy ?? 0, legs = !!cyber?.has('legs'), arm = !!cyber?.has('arm'), ready = energy >= 1 ? 1 : 0.15;

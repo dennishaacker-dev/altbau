@@ -20,8 +20,8 @@ const SCENES = {
       const k = __ks; if (!s) { k.frame(0.03); return; }
       if (k.ui.screen === 'dock') k.ui.onLeave(); k.ui.screen = null; const q = k.game.player;
       q.x = q.prevX = s.x; q.y = q.prevY = s.y; q.vx = q.vy = 0; q.set('ground'); q.low = q.sneak = !!s.low;
-      if (s.cover) { q.set('cover'); q.outT = s.fight ? 9 : 0; q.t = 1; q.z = s.fight ? -0.5 : -1.1; }
-      if (s.gcover) { const g = k.game.guards[0]; Object.assign(g, { mode: 'fight', see: 1, x: 47, z: -1.1, lastX: 43, spot: { x: 47, y: 0 }, face: -1, rest: 9, rounds: 2, state: 'cover', t: 1 }); }
+      if (s.cover) { q.set('cover'); q.outT = s.fight ? 9 : 0; q.t = 1; q.z = s.fight ? -0.7 : -1.5; }
+      if (s.gcover) { const g = k.game.guards[0]; Object.assign(g, { mode: 'fight', see: 1, x: 47, z: -1.5, lastX: 43, spot: { x: 47, y: 0 }, face: -1, rest: 9, rounds: 2, state: 'cover', t: 1 }); }
       if (s.fight) { q.drawnT = 9; q.shotT = 0.05; for (const g of k.game.guards) { g.mode = 'fight'; g.see = 1; g.lastX = s.x; } }
       k.game.cyber.installed = new Set([s.arm && 'arm', s.legs && 'legs'].filter(Boolean));
       if (s.dock) { k.game.docked = true; q.set('use'); k.onEvent('dock'); }

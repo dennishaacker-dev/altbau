@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game } from '../src/sim/game';
-import { L } from '../src/sim/level';
+import { GUARDS, L, makeSolids, wallAt } from '../src/sim/level';
 import { idle, type Intent } from '../src/sim/player';
 
 const at = (g: Game, x: number, y = 0) => { const p = g.player; p.x = p.prevX = x; p.y = p.prevY = y; p.vx = p.vy = 0; p.set('ground'); g.checkpoint = { x: L.zone + 0.2, y: 0 }; };
@@ -68,10 +68,10 @@ describe('Kampf', () => {
   });
 });
 
-describe('Deckung im Hauseingang', () => {
-  const N = L.niches[1];
-  const hide = (g: Game) => { at(g, N.x + 0.2); run(g, 0.5, i => { i.y = 1; }); expect(g.player.state).toBe('cover'); };
-  it('geht nur an einer Nische, Laufen verlässt sie', () => {
+describe('Deckung an der Wand', () => {
+  const N = { x: 47 };
+  const hide = (g: Game) => { at(g, N.x); run(g, 0.5, i => { i.y = 1; }); expect(g.player.state).toBe('cover'); };
+  it('geht nur vor einer Wand, Laufen verlässt sie', () => {
     const g = new Game(); at(g, 44); run(g, 0.5, i => { i.y = 1; }); expect(g.player.state).toBe('ground');
     hide(g); expect(g.player.hidden).toBe(true); expect(g.player.x).toBeCloseTo(N.x);
     run(g, 0.1, i => { i.x = 1; }); expect(g.player.state).toBe('ground');
@@ -103,11 +103,10 @@ describe('Deckung im Hauseingang', () => {
 });
 
 describe('Wachen in Deckung', () => {
-  const N = L.niches[1];
   const duel = () => { const g = new Game(); at(g, 43); g.player.hurt = () => false; const w = post(g, 0, 48.5, -1); return { g, w }; };
-  it('Schütze rennt nach dem Feuerstoß in die Nische, lehnt sich heraus und schießt', () => {
+  it('Schütze drückt sich nach dem Feuerstoß an die Wand, lehnt sich heraus und schießt', () => {
     const { g, w } = duel();
-    expect(run(g, 12, () => {}, () => w.hidden)).toBe(true); expect(w.x).toBeCloseTo(N.x, 0);
+    expect(run(g, 12, () => {}, () => w.hidden)).toBe(true); expect(wallAt(w.x, w.y)).toBeTruthy();
     expect(run(g, 4, () => {}, () => w.aiming && w.state === 'cover')).toBe(true);
     expect(run(g, 2, () => {}, () => w.hidden)).toBe(true);
     expect(run(g, 10, () => {}, () => w.state === 'ground')).toBe(true); // wechselt irgendwann die Stellung
@@ -118,14 +117,32 @@ describe('Wachen in Deckung', () => {
     shot(); run(g, 0.1, () => {}); expect(w.hp).toBe(hp);
     run(g, 4, () => {}, () => w.aiming); shot(); run(g, 0.1, () => {}); expect(w.hp).toBe(hp - 1);
   });
-  it('aus der Nähe kommt er heraus, und die besetzte Nische ist für den Spieler gesperrt', () => {
+  it('aus der Nähe kommt er heraus, und an derselben Stelle ist kein Platz', () => {
     const { g, w } = duel(); run(g, 12, () => {}, () => w.hidden); g.step(idle());
-    expect(g.player.taken).toContain(N.x);
-    at(g, N.x - 1.2); run(g, 0.2, () => {}); expect(w.state).not.toBe('cover');
+    at(g, w.x); g.step({ ...idle(), y: 1 }); expect(g.player.wall).toBe(false);
+    at(g, w.x - 1.2); run(g, 0.2, () => {}); expect(w.state).not.toBe('cover');
   });
   it('versteckt sich der Spieler lange genug, geht der Schütze suchen', () => {
     const { g, w } = duel(); run(g, 12, () => {}, () => w.hidden);
-    at(g, L.niches[0].x); run(g, 0.3, i => { i.y = 1; }); expect(g.player.state).toBe('cover');
+    at(g, 39.9); run(g, 0.3, i => { i.y = 1; }); expect(g.player.state).toBe('cover');
     expect(run(g, 6, () => {}, () => w.mode === 'suspect' && w.state === 'ground')).toBe(true);
+  });
+});
+
+describe('Wände im Level', () => {
+  it('man kann sich an fast der ganzen Strecke andrücken, aber nicht überall', () => {
+    // nur Bodenstellen, an denen man aufrecht stehen kann
+    const solids = makeSolids().filter(q => !q.id.startsWith('floor') && q.y0 < 1.8), stand = (x: number) => !(x > L.pit.x0 && x < L.pit.x1) && !solids.some(q => x > q.x0 - 0.3 && x < q.x1 + 0.3);
+    let n = 0, all = 0;
+    for (let x = L.start.x; x < L.exit; x += 0.1) if (stand(x)) { all++; if (wallAt(x, 0)) n++; }
+    expect(n / all).toBeGreaterThan(0.6); expect(n / all).toBeLessThan(0.9);
+  });
+  it('jeder Schütze hat in seinem Revier eine Wand', () => {
+    for (const s of GUARDS.filter(s => s.kind === 'gun')) expect(L.walls.some(w => w.y === s.y && w.x1 > s.lo && w.x0 < s.hi)).toBe(true);
+  });
+  it('der Hinweis verschwindet, sobald man es ein paar Mal gemacht hat', () => {
+    const g = new Game(); g.step(idle()); expect(g.prompt?.btn).toBe('up');
+    for (let k = 0; k < 2; k++) { run(g, 0.4, i => { i.y = 1; }); run(g, 0.5, i => { i.y = -1; }); run(g, 0.3, i => { i.y = 1; }); run(g, 0.5, () => {}); }
+    at(g, 31); g.step(idle()); expect(g.prompt).toBeNull();
   });
 });

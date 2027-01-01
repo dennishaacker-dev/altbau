@@ -19,6 +19,8 @@ export class Game implements GuardWorld {
   checkpoint: { x: number; y: number } = { ...L.start };
   kills = 0;
   spotted = 0;
+  /** Wie oft schon in Deckung: danach ist der Hinweis überflüssig */
+  covers = 0;
   deaths = 0;
   private calm = 0;
   solids = makeSolids();
@@ -54,13 +56,14 @@ export class Game implements GuardWorld {
 
     p.taken = this.guards.filter(g => g.alive && g.state === 'cover' && g.spot).map(g => g.spot!.x);
     if (p.state === 'cover' && i.shootPressed && p.outT <= 0) {
-      // Aus der Nische heraus zur nächsten erreichbaren Wache drehen
+      // Von der Wand weg zur nächsten erreichbaren Wache drehen
       const near = this.guards.filter(g => g.alive && Math.abs(g.x - p.x) < 13 && this.clear(p.x, p.y + 1.4, g.x, g.y + 1.15)).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
       if (near) p.face = near.x > p.x ? 1 : -1;
     }
     const ambush = i.meleePressed ? this.ambush() : null;
     if (ambush) { i.meleePressed = false; p.startTakedown(ambush.x > p.x ? 1 : -1); ambush.die(p.face); this.kills++; p.events.push('takedown'); }
     p.step(DT, i);
+    if (p.events.includes('cover')) this.covers++;
     if (p.y < -7) p.set('gone');
     this.combat();
     if (p.state === 'dead') {
@@ -68,7 +71,7 @@ export class Game implements GuardWorld {
       this.prompt = null;
       return p.events;
     }
-    if (p.x > L.zone && this.checkpoint.x < L.zone) { this.checkpoint = { x: L.zone + 0.2, y: 0 }; p.events.push('checkpoint'); this.say('WACHZONE. Geduckt bemerken sie dich viel später. In Hauseingängen übersehen sie dich ganz.', 7); }
+    if (p.x > L.zone && this.checkpoint.x < L.zone) { this.checkpoint = { x: L.zone + 0.2, y: 0 }; p.events.push('checkpoint'); this.say('WACHZONE. Geduckt bemerken sie dich viel später. Drück dich an eine Wand und sie übersehen dich.', 7); }
 
     if (p.state === 'force') {
       const k = Math.min(1, p.t / p.forceTime);
@@ -110,7 +113,7 @@ export class Game implements GuardWorld {
   shout(g: Guard) { for (const o of this.guards) if (o !== g && Math.abs(o.x - g.x) < 9) o.hear(this.player.x); }
   private noise(x: number, r: number) { for (const g of this.guards) if (Math.abs(g.x - x) < r) g.hear(x); }
 
-  /** Ahnungslose Wache direkt vor dem Spieler, die ihm den Rücken zukehrt. Aus der Nische geht es von jeder Seite. */
+  /** Ahnungslose Wache direkt vor dem Spieler, die ihm den Rücken zukehrt. Von der Wand aus geht es von jeder Seite. */
   ambush(): Guard | null {
     const p = this.player;
     if (p.state !== 'ground' && !p.hidden) return null;
@@ -231,7 +234,7 @@ export class Game implements GuardWorld {
     } else if (this.near(L.exit, 0, 0.9)) {
       this.prompt = { text: 'Aufzug nehmen', ok: true, x: L.exit, y: 2.9 };
       if (use) { this.done = true; p.events.push('exit'); }
-    } else if (p.niche) this.prompt = { text: 'In Deckung gehen', ok: true, x: p.niche.x, y: p.y + 3.15, btn: 'up' };
+    } else if (this.covers < 2 && p.wall) this.prompt = { text: 'An die Wand drücken', ok: true, x: p.x, y: p.y + 2.3, btn: 'up' };
   }
 
   toggle(id: ImplantId) {

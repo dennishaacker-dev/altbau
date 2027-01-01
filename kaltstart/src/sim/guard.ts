@@ -1,5 +1,5 @@
 import type { Actor, Move, State } from './actor';
-import { L } from './level';
+import { wallAt } from './level';
 import type { Player } from './player';
 
 export type Mode = 'patrol' | 'suspect' | 'fight';
@@ -32,8 +32,8 @@ export class Guard implements Actor {
   /** 0 = ahnungslos, 1 = entdeckt */
   see = 0;
   lastX = 0;
-  /** Nische, die diese Wache ansteuert oder besetzt */
-  spot: { x: number; y: number } | null = null;
+  /** Stelle an der Wand, die diese Wache ansteuert oder besetzt */
+  spot: { x: number } | null = null;
   private rest = 0; private rounds = 0; private coverCd = 0;
   private wait = 0; private cd = 0; private aimT = 0; private shots = 0; private lost = 0; private struck = false; private goal = 0; private lowT = 0;
 
@@ -49,7 +49,7 @@ export class Guard implements Actor {
   }
 
   get alive() { return this.state !== 'dead'; }
-  /** Tief in der Nische: Kugeln gehen vorbei */
+  /** An die Wand gedrückt: Kugeln gehen vorbei */
   get hidden() { return this.state === 'cover' && !this.aiming && this.t > 0.15; }
   get shieldUp() { return this.shield && this.state !== 'hurt' && !(this.state === 'melee' && this.t > 0.34); }
   private set(s: State) { this.state = s; this.t = 0; }
@@ -88,7 +88,7 @@ export class Guard implements Actor {
   step(dt: number, w: GuardWorld) {
     this.prevX = this.x; this.prevY = this.y;
     this.t += dt; this.hitT += dt; this.shotT += dt; this.cd -= dt; this.coverCd -= dt;
-    const back = this.state !== 'cover' ? 0 : this.aiming ? -0.5 : -1.1;
+    const back = this.state !== 'cover' ? 0 : this.aiming ? -0.7 : -1.5;
     this.z += Math.max(-7 * dt, Math.min(7 * dt, back - this.z));
     const p = w.player, dx = p.x - this.x, dist = Math.abs(dx), dy = p.y - this.y, s = this.spec;
 
@@ -101,7 +101,7 @@ export class Guard implements Actor {
       const inView = p.alive && !p.hidden && sign(dx) === this.face && dist < range && Math.abs(dy) < 3.2
         && w.clear(this.x, this.y + 1.55, p.x, p.y + p.h * 0.8);
       if (inView) this.see += dt * (p.low ? 0.55 : 1) / (0.22 + 0.085 * dist);
-      // Wer sucht, findet einen auch in der Nische. Wer nur Streife läuft, geht vorbei.
+      // Wer sucht, findet einen auch an der Wand. Wer nur Streife läuft, geht vorbei.
       else if (p.hidden && this.mode !== 'patrol' && dist < 1.15 && Math.abs(dy) < 0.5) this.see += dt * 1.5;
       else if (p.alive && !p.hidden && dist < 0.75 && Math.abs(dy) < 0.5 && !p.low) this.see += dt * 2.2;
       else this.see -= dt * 0.35;
@@ -151,7 +151,7 @@ export class Guard implements Actor {
     if (!this.aiming || this.aimT < 0.4) this.face = sign(this.lastX - this.x);
 
     if (this.state === 'cover') {
-      // Wer zu nahe kommt, treibt die Wache aus der Nische
+      // Wer zu nahe kommt, treibt die Wache von der Wand
       if (dist < 1.6 && Math.abs(dy) < 0.8) { this.leave(); this.aiming = false; this.aimT = 0; this.cd = 0.3; return; }
       this.go(0, 0, dt);
       if (this.aiming) { this.takeAim(dt, w); if (!this.aiming) { this.rest = G.rest + Math.random() * 0.6; if (--this.rounds <= 0) this.leave(); } return; }
@@ -174,7 +174,7 @@ export class Guard implements Actor {
     }
     if (this.spot) {
       const to = this.spot.x - this.x;
-      // Weg abgeschnitten oder Nische vom Spieler besetzt: weiterkämpfen
+      // Weg abgeschnitten oder Platz vom Spieler besetzt: weiterkämpfen
       if (!this.free(this.spot, p)) this.spot = null;
       else if (Math.abs(to) < 0.12) { this.vx = 0; this.rest = 0.7; this.rounds = G.rounds; this.set('cover'); w.emit('cover'); return; }
       else { this.face = sign(to); this.go(to, G.dive, dt); return; }
@@ -183,15 +183,18 @@ export class Guard implements Actor {
     const d = Math.abs(this.lastX - this.x), dir = d > 6.5 ? 1 : d < 3.2 ? -1 : 0;
     this.go(dir * sign(this.lastX - this.x), dir < 0 ? 1.7 : G.fight, dt);
   }
-  private free(n: { x: number; y: number }, p: Player) {
+  private free(n: { x: number }, p: Player) {
     const side = this.x - p.x;
     return !(p.state === 'cover' && Math.abs(p.x - n.x) < 0.9) && (n.x - p.x) * side > 0 && Math.abs(n.x - p.x) > 2;
   }
-  /** Sucht eine erreichbare Nische, die nicht hinter dem Spieler liegt */
+  /** Nächste Wand, am liebsten gleich hier, sonst eher vom Spieler weg */
   private seekCover(p: Player) {
     if (this.spec.kind !== 'gun' || this.coverCd > 0) return;
-    const s = this.spec;
-    this.spot = L.niches.find(n => n.y === s.y && n.x > s.lo && n.x < s.hi && Math.abs(n.x - this.x) < 5.5 && this.free(n, p)) ?? null;
+    const s = this.spec, away = sign(this.x - p.x);
+    for (const d of [0, 1, 2, -1, 3, -2, 4, 5]) {
+      const x = this.x + d * away;
+      if (x > s.lo && x < s.hi && wallAt(x, s.y) && this.free({ x }, p)) { this.spot = { x }; return; }
+    }
   }
   private leave() {
     this.spot = null;

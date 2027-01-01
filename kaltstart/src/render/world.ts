@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { L } from '../sim/level';
+import { L, type Wall } from '../sim/level';
 import type { Game } from '../sim/game';
 import { PPM, rng } from './pix';
 import { cityTexture, gliderTexture, makeMaterials, type Mats } from './textures';
 import type { Fx } from './fx';
 import { LightPool } from './lights';
+
+/** Vorderkante der Wände am Weg */
+const WALL_Z = -1.95;
 
 /** Sammelt Geometrie je Material und verschmilzt sie, damit wenige Draw Calls bleiben. */
 class Batch {
@@ -100,12 +103,9 @@ export class World {
     // --- Backsteinhaus links ---
     b.box(-26, 0, -9, -19.9, 14, 2.1, m.brick);
     b.box(-20, 0, -9, -15, 14, -4.5, m.brick);
-    b.box(-18.7, 0, -4.5, -17, 2.6, -4.35, m.panelWarm); b.box(-18.85, 2.6, -4.5, -16.85, 2.8, -4.15, m.beam);
-    b.box(-18.1, 2.95, -4.4, -17.6, 3.1, -4.15, m.lampO);
     for (const [x, y] of [[-19, 4.6], [-17.2, 4.6], [-18.1, 7]]) { b.box(x, y, -4.5, x + 1.25, y + 1, -3.8, m.ac, undefined, true); this.snowCap(b, x, x + 1.25, y + 1, -4.5, -3.8); }
     for (const [x, r] of [[-15.5, 0.11], [-15.9, 0.07]]) b.tube([[x, 0, -4.2], [x, 14, -4.2]], r, m.pipe, 8);
     for (const y of [3.4, 3.8]) b.tube([[-20, y, -4.2], [-15.9, y, -4.2], [-15.9, y + 1, -4.2]], 0.07, m.pipeRust, 8);
-    b.box(-16.9, 1.3, -4.5, -16.1, 2.3, -4.2, m.yellow);
 
     // --- Offene Halle: Pfosten, Träger, Galerie ---
     const posts = [-14.6, -8.6, -2.6, 3.4, 9.4, 15.4];
@@ -123,9 +123,7 @@ export class World {
     b.box(-13.8, 0.95, -5.2, -11.6, 5.1, -5, m.corr);
     b.box(3.9, 0.95, -5.2, 9.4, 5.1, -5, m.corr);
     b.box(-13.4, 2, -5, -13.4 + 106 / PPM, 2 + 20 / PPM, -4.95, m.warn, undefined, true);
-    for (const y of [1.6, 2, 2.4]) b.tube([[3.9, y, -4.85], [9.4, y, -4.85]], 0.05, m.yellow);
-    b.box(7.2, 1.3, -4.95, 7.9, 2.7, -4.6, m.yellow);
-    b.box(4.9, 3.2, -5, 4.9 + 74 / PPM, 3.2 + 20 / PPM, -4.9, m.sector, undefined, true);
+    b.box(4.9, 3.6, -5, 4.9 + 74 / PPM, 3.6 + 20 / PPM, -4.9, m.sector, undefined, true);
     for (let x = -11; x < 3; x += 2) b.add(quad(x, 0, 2, 36 / PPM, -3.6), m.rail);
     b.tube([[-14.8, 0.3, -4], [8, 0.3, -4]], 0.11, m.pipeRust, 8);
 
@@ -145,7 +143,6 @@ export class World {
     for (const q of [-1, 1]) { b.box(L.dock + q * 1.3 - 0.13, 0, -2.6, L.dock + q * 1.3 + 0.13, 3, -2.3, m.post); b.box(L.dock + q * 1.3 - 0.05, 0.4, -2.3, L.dock + q * 1.3 + 0.05, 2.7, -2.25, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 3.6, 3.2) })); b.cable([L.dock + q * 1.1, 2.9, -2.6], [L.dock + q * 2.2, 5, -4], 0.5, m.dark, 0.05); }
     b.box(L.dock - 1, 3.15, -2.7, L.dock + 1, 3.15 + 18 / PPM, -2.6, m.neonB, undefined, true);
     b.tube([[L.dock + 0.9, 2.8, -2.3], [L.dock + 0.75, 2.2, -1.2], [L.dock + 0.5, 2.35, -0.7]], 0.07, m.yellow, 8);
-    b.box(16.6, 0, -4.9, 17.9, 2.1, -4.2, m.machine, undefined);
 
     // --- Trennwand, Tor und Steg ---
     const w = L.wall, cw = L.catwalk;
@@ -164,12 +161,12 @@ export class World {
 
     // Maschinenkammer
     b.box(20, 0, -5.4, 28.6, 4.9, -5, m.corrCold);
-    for (const x of [20.5, 23.2]) b.box(x, 0, -5, x + 2.4, 2.6, -3.9, m.machine);
+    b.box(24.8, 0, -4.4, 26.1, 2.8, -2.05, m.corrCold);
     for (const [y, r] of [[3.3, 0.16], [3.8, 0.1], [4.3, 0.2]]) b.tube([[20, y, -4.4], [28.6, y, -4.4]], r, y > 4 ? m.pipe : m.pipeRust, 8);
     b.tube([[26.6, 0, -4.3], [26.6, 4.9, -4.3]], 0.18, m.pipe, 8); b.tube([[27.1, 0, -4.3], [27.1, 4.9, -4.3]], 0.09, m.pipeRust, 8);
     for (const x of [22, 26]) b.box(x, 4.72, -1.4, x + 0.9, 4.88, -1, x === 22 ? m.lampR : m.lampW);
     b.box(L.chip.x - 0.5, 0, -1.2, L.chip.x + 0.5, 0.75, -0.5, m.crate, undefined, true);
-    b.box(28, 0, -5.2, 28.6, 14, -3.2, m.post);
+    b.box(28.02, 0, -5.2, 28.66, 14, -1.7, m.post);
 
     // --- Aufzug ---
     b.box(28.6, 0, -5.6, 39, 14, -4.8, m.panel);
@@ -178,6 +175,7 @@ export class World {
     for (const x of [-0.9, 0.9]) b.tube([[L.exit + x, 2.9, -3.6], [L.exit + x, 14, -3.6]], 0.07, m.pipe);
     b.box(30, 4.6, -4.8, 31.3, 5.6, -4.1, m.ac, undefined, true); 
     this.yard(b);
+    for (const q of L.walls) this.wall(b, q);
 
     // --- Vordergrund: dunkle Silhouetten für Tiefe ---
     for (const [x, t] of [[-21.5, 0.5], [-8.9, 0.22], [6.3, 0.3], [20.2, 0.22], [31, 0.4], [43.4, 0.25], [59.4, 0.3], [73, 0.5]]) b.box(x, -4, 5, x + t, 16, 5.3, m.dark);
@@ -217,17 +215,36 @@ export class World {
     g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, z); b.add(g, m);
   }
 
-  /** Hauseingang mit Vertiefung, gerade tief genug für eine Person */
-  private niche(b: Batch, x: number, y: number) {
-    const m = this.mats, W = 0.95, H = 2.75, O = 0.56, F = -0.85, R = -1.5;
-    b.box(x - W, y, -4.5, x + W, y + H, R, m.dark);
-    b.box(x - O, y, R, x + O, y + 2.3, R + 0.03, m.door, undefined, true);
-    for (const s of [-1, 1]) b.box(Math.min(x + s * O, x + s * W), y, R, Math.max(x + s * O, x + s * W), y + 2.3, F, m.panelWarm);
-    b.box(x - W, y + 2.3, R, x + W, y + H, F, m.panelWarm); b.box(x - W - 0.12, y + H, -4.5, x + W + 0.12, y + H + 0.1, F + 0.15, m.beam);
-    b.box(x - O, y, R, x + O, y + 0.05, F + 0.12, m.hazard); b.box(x - 0.22, y + 2.44, F, x + 0.22, y + 2.56, F + 0.07, m.lampO);
-    this.snowCap(b, x - W - 0.1, x + W + 0.1, y + H + 0.1, -3, F + 0.12, 0.9);
-    this.fx.halo(x, y + 2.5, F + 0.2, 1.5, 0xff9a40, 0.5);
-    this.pool.defs.push({ x, y: y + 2.35, z: F + 0.55, color: 0xff9a40, k: 5, dist: 4.5 });
+  /** Fassade am Weg: Sockel, Pfeiler, Vordach. Das Vordach ist das Zeichen „hier geht Deckung" */
+  private wall(b: Batch, w: Wall) {
+    const m = this.mats, F = WALL_Z, top = w.y + w.h, r = rng(Math.abs(w.x0 * 71) | 0), len = w.x1 - w.x0;
+    const skin = { brick: m.brick, panel: m.panel, warm: m.panelWarm, corr: m.corr, cold: m.corrCold, machine: m.corrCold, cargo: m.cont }[w.look];
+    b.box(w.x0, w.y, -4.4, w.x1, top, F, skin, undefined, w.look === 'cargo');
+    if (w.look === 'machine') for (let x = w.x0 + 0.1; x + 2.3 <= w.x1; x += 2.3) b.box(x, w.y, F, x + 2.15, w.y + 2.45, F + 0.06, m.machine, undefined, true);
+    b.box(w.x0, w.y, F, w.x1, w.y + 0.14, F + 0.1, m.beam);
+    // Vordach
+    b.box(w.x0 - 0.1, top, -4.4, w.x1 + 0.1, top + 0.12, F + 0.62, m.beam); this.snowCap(b, w.x0 - 0.1, w.x1 + 0.1, top + 0.12, -3.4, F + 0.6, 0.8);
+    const n = Math.max(1, Math.round(len / 2.6)), doors = w.doors ?? [];
+    for (let i = 0; i <= n; i++) {
+      const x = w.x0 + 0.1 + (len - 0.2) * i / n;
+      if (doors.some(d => Math.abs(d - x) < 0.95)) continue;
+      b.box(x - 0.1, w.y, F, x + 0.1, top, F + 0.12, m.post);
+      // Kleinkram zwischen den Pfeilern
+      const q = x + len / n * 0.5;
+      if (i === n || w.look === 'machine' || w.look === 'cargo' || doors.some(d => Math.abs(d - q) < 1.3)) continue;
+      const k = r() * 3 | 0;
+      if (k === 0) b.box(q - 0.45, w.y + 1.9, F, q + 0.35, w.y + 2.5, F + 0.14, m.ac, undefined, true);
+      else if (k === 1) { b.box(q - 0.25, w.y + 0.9, F, q + 0.25, w.y + 1.7, F + 0.14, m.yellow); b.tube([[q, w.y + 1.7, F + 0.07], [q, top, F + 0.07]], 0.04, m.dark, 5); }
+      else for (const o of [0, 0.2]) b.tube([[q + o, w.y, F + 0.08], [q + o, top, F + 0.08]], 0.06, o ? m.pipeRust : m.pipe, 6);
+    }
+    if (w.look !== 'machine') b.tube([[w.x0, top - 0.22, F + 0.08], [w.x1, top - 0.22, F + 0.08]], 0.05, m.pipeRust, 6);
+    for (const x of doors) {
+      b.box(x - 0.56, w.y, F, x + 0.56, w.y + 2.25, F + 0.03, m.door, undefined, true);
+      for (const q of [-0.68, 0.56]) b.box(x + q, w.y, F, x + q + 0.12, w.y + 2.37, F + 0.14, m.panelWarm); b.box(x - 0.68, w.y + 2.25, F, x + 0.68, w.y + 2.37, F + 0.14, m.panelWarm);
+      b.box(x - 0.56, w.y, F, x + 0.56, w.y + 0.04, F + 0.5, m.hazard); b.box(x - 0.2, w.y + 2.45, F, x + 0.2, w.y + 2.55, F + 0.12, m.lampO);
+      this.fx.halo(x, w.y + 2.5, F + 0.3, 1.4, 0xff9a40, 0.5);
+      this.pool.defs.push({ x, y: w.y + 2.3, z: F + 0.8, color: 0xff9a40, k: 6, dist: 5 });
+    }
   }
 
   /** Wachzone: Tor, Zaun, Rampe mit Kriechgang, Steg, Kaserne */
@@ -237,9 +254,8 @@ export class World {
     b.box(37.4, 3.3, -4.8, 38.6, 6, 0.9, m.panel); b.box(37.4, 0, -4.8, 38.6, 3.3, -1.4, m.panel);
     b.box(37.3, 3.1, -1.5, 38.7, 3.4, 1, m.hazard); b.box(37.3, 0, -1.6, 38.7, 3.1, -1.3, m.hazard);
     b.box(37.7, 4, 0.9, 38.3, 4.25, 1, m.lampR);
-    b.box(34.3, 3.1, -4.8, 34.3 + 72 / PPM, 3.1 + 18 / PPM * 1.05, -4.6, m.neonD, undefined, true);
+    b.box(34.3, 3.5, -4.8, 34.3 + 72 / PPM, 3.5 + 18 / PPM * 1.05, -4.6, m.neonD, undefined, true);
     b.box(39, 0, -5.6, 43, 2.4, -5, m.brick); this.snowCap(b, 39, 43, 2.4, -5.6, -5);
-    for (const n of L.niches) this.niche(b, n.x, n.y);
     // Zaun mit Blick auf die Stadt
     for (let x = 43; x < 50; x += 1) for (const y of [0, 1, 2]) b.add(quad(x, y, 1, 1, -4.6), m.mesh);
     for (let x = 43; x <= 50; x += 3.5) b.box(x - 0.1, 0, -4.7, x + 0.1, 3.3, -4.5, m.post);
@@ -247,15 +263,14 @@ export class World {
     b.box(46.1, 0, -5, 46.9, 7, -4.8, m.post);
     const c = L.cover, d = L.cover2;
     for (const k of [c, d]) { b.box(k.x0, 0, -1, k.x1, k.h, 0.75, m.crate, m.crate, true); this.snowCap(b, k.x0, k.x1, k.h, -1, 0.2); }
-    b.box(44.6, 0, -3.8, 45.9, 1.05, -2.6, m.crate, undefined, true);
-    for (const [x, z] of [[49, -3.4], [48.6, -3.9], [49.4, -2.9], [58.4, -3.5], [59, -3.2]]) { const o = new THREE.CylinderGeometry(0.28, 0.28, 0.85, 9); o.translate(x, 0.43, z); b.add(o, x > 50 ? m.pipeRust : m.yellow); }
+    b.box(43.5, 0, -3.8, 44.8, 1.05, -2.6, m.crate, undefined, true);
+    for (const [x, z] of [[43.2, -2.3], [44.6, -2.1], [64.2, -2.5]]) { const o = new THREE.CylinderGeometry(0.28, 0.28, 0.85, 9); o.translate(x, 0.43, z); b.add(o, x > 50 ? m.pipeRust : m.yellow); }
     // Laderampe: oben Posten, unten Kriechgang
     b.box(r.x0, r.y0, -4.6, r.x1, r.h, 0.85, m.contCold, m.floorTop, true); this.snowCap(b, r.x0, r.x1, r.h, -4.5, -1.2, 0.8);
     b.box(r.x0, 0, -4.8, r.x1, r.y0, -3, m.panel); for (let x = r.x0 + 0.1; x < r.x1; x += 1.57) b.box(x, 0, -1.3, x + 0.18, r.y0, -1.1, m.post);
     b.box(53.3, 0.85, -3, 54.1, 1, -2.9, m.lampO); b.tube([[r.x0, 0.35, -2.8], [r.x1, 0.35, -2.8]], 0.12, m.pipeRust, 8); b.tube([[r.x0, 0.65, -2.8], [r.x1, 0.65, -2.8]], 0.07, m.pipe, 8);
-    b.box(51.2, r.h, -5.4, 56.4, 5.7, -4.4, m.corrCold); b.box(53.3, 4.8, -4.4, 54.3, 5, -4.2, m.lampO);
-    b.box(53.4, 3.1, -4.4, 54.7, 4.1, -4.36, m.window, undefined, true); b.box(55, r.h, -4.4, 56, r.h + 2, -4.3, m.panelWarm);
-    b.box(51, 5.7, -5.5, 56.6, 5.9, -4.1, m.beam); this.snowCap(b, 51, 56.6, 5.9, -5.5, -4.1, 0.8);
+    b.box(53.5, 4.95, WALL_Z, 54.5, 5.15, WALL_Z + 0.2, m.lampO);
+    
     // Hoher Steg, abgehängt
     b.box(g.x0, g.y0, -2.6, g.x1, g.y, 0.95, m.beam, m.floorTop); this.snowCap(b, g.x0, g.x1, g.y, -2.5, -0.6, 0.7);
     for (let x = g.x0 + 0.2; x < g.x1 - 1; x += 2) b.add(quad(x, g.y, 2, 36 / PPM, -2.4), m.rail);
@@ -264,9 +279,8 @@ export class World {
     // Kaserne und Aufzugsturm
     b.box(57, 0, -5.6, 76, 5.6, -5, m.corrCold); b.box(57, 5.6, -5.8, 76, 6, -4.6, m.beam); this.snowCap(b, 57, 76, 6, -5.8, -4.6, 0.8);
     for (const x of [58, 61.4, 65, 68.6]) b.box(x, 0, -5, x + 0.7, 5.6, -4.5, m.post);
-    for (const x of [59.1, 62.6, 66.1]) b.box(x, 2.2, -5, x + 1.7, 3.5, -4.95, m.window, undefined, true);
+    for (const x of [58.8, 62.2, 64, 65.8]) b.box(x, 3.5, -5, x + 1, 4.6, -4.95, m.window, undefined, true);
     b.box(63.2, 3.75, -4.9, 63.8, 3.95, -4.7, m.lampR);
-    for (const [y, q] of [[1.1, 0.1], [1.4, 0.07]]) b.tube([[57, y, -4.7], [69.5, y, -4.7]], q, m.pipeRust, 8);
     b.box(75, 0, -5.6, 82, 14, 2.1, m.panel); b.box(69.3, 6, -5.6, 75, 14, -4.6, m.panel);
     b.cable([58.5, 5.4, -4.3], [69.4, 5.3, -4.3], 0.7, m.dark, 0.05); b.cable([43.6, 7, 5], [59.5, 7.2, 5], 1, m.dark, 0.05);
   }
@@ -296,7 +310,7 @@ export class World {
   private snowClumps() {
     const r = rng(77), n = 8800, mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.mats.snow, n), o = new THREE.Object3D();
     const centers: number[][] = [];
-    for (let i = 0; i < 178; i++) centers.push([L.left + r() * (L.right - L.left), r() < 0.68 ? -3.4 + r() * 1.3 : 0.9 + r() * 1.1, 0.25 + r() * 0.8]);
+    for (let i = 0; i < 178; i++) centers.push([L.left + r() * (L.right - L.left), r() < 0.68 ? -1.75 + r() * 0.8 : 0.9 + r() * 1.1, 0.25 + r() * 0.8]);
     let k = 0;
     while (k < n) {
       const c = centers[r() * centers.length | 0], a = r() * 6.28, q = Math.pow(r(), 0.7) * c[2];
@@ -390,24 +404,24 @@ export class World {
       const h = fx.halo(x, y, z + 0.3, 3.4, col, 0.3);
       this.pool.defs.push({ x, y, z, color: col, k, dist: 13, halo: h, seed, spot: true });
     };
-    lamp(-8.2, 4.7, -3.7, 0xa6ecff, 80); lamp(3.8, 4.7, -3.7, 0xa6ecff, 90); lamp(17.2, 4.5, -4.7, 0xa6ecff, 110, 3); lamp(31, 4, -4.6, 0xa6ecff, 120); lamp(46.5, 4.9, -4.7, 0xa6ecff, 110); lamp(60.3, 4.6, -4.7, 0xa6ecff, 110, 5); lamp(67.5, 4.6, -4.7, 0xa6ecff, 110);
+    lamp(-8.2, 4.7, -3.7, 0xa6ecff, 80); lamp(3.8, 4.7, -3.7, 0xa6ecff, 90); lamp(17.2, 3.4, -1.5, 0xa6ecff, 46, 3); lamp(31, 3.5, -1.5, 0xa6ecff, 50); lamp(47.6, 3.2, -1.5, 0xa6ecff, 46); lamp(60.9, 3.5, -1.5, 0xa6ecff, 46, 5); lamp(67, 3.5, -1.5, 0xa6ecff, 46);
     const pl = (x: number, y: number, z: number, col: number, k: number, d: number, seed = 0) => { this.pool.defs.push({ x, y, z, color: col, k, dist: d, seed }); };
-    pl(-17.8, 3, -3.4, 0xff9a40, 18, 8);
     pl(L.dock, 1.9, -1.2, 0x30f0dc, 18, 7);
     pl(22.5, 4.3, -0.6, 0xff3a20, 34, 10, 7); pl(26.4, 4.3, -0.6, 0xa6ecff, 22, 8);
     pl(L.exit, 2.6, -0.8, 0x49ffb4, 14, 7);
     pl(10.5, -2.6, -3, 0xff3a20, 12, 7); pl(24, 8.6, -2.5, 0xa6ecff, 40, 12);
-    pl(39.2, 3.6, -1.5, 0xff3a20, 30, 10); pl(53.7, 0.75, -2.2, 0xff8a30, 12, 7); pl(53.8, 4.6, -2.4, 0xffb060, 26, 9, 9); pl(63.5, 3.4, -3, 0xff3a20, 16, 8); pl(44, 1.8, -3.4, 0xff8a40, 12, 7);
-    fx.halo(38, 4.15, -0.2, 3.4, 0xff3a20, 0.5); fx.halo(53.8, 4.9, -3.6, 3.4, 0xffb060, 0.5); fx.halo(63.5, 3.6, -4.4, 2.4, 0xff3a20, 0.5);
+    pl(39.2, 3.6, -1.5, 0xff3a20, 30, 10); pl(53.7, 0.75, -2.2, 0xff8a30, 12, 7); pl(54, 4.8, -1, 0xffb060, 16, 9, 9); pl(63.5, 3.4, -3, 0xff3a20, 16, 8); pl(44, 1.8, -3.4, 0xff8a40, 12, 7);
+    fx.halo(38, 4.15, -0.2, 3.4, 0xff3a20, 0.5); fx.halo(54, 5.05, -1.4, 2.6, 0xffb060, 0.5); fx.halo(63.5, 3.6, -4.4, 2.4, 0xff3a20, 0.5);
     fx.halo(10, -3, -4.2, 4, 0xff3a20, 0.5); fx.halo(L.dock, 1.7, -2.1, 5, 0x30f0dc, 0.28); fx.halo(22.5, 4.6, -0.8, 3, 0xff3a20, 0.7); fx.halo(26.5, 4.6, -0.8, 3, 0xa6ecff, 0.6);
-    fx.halo(-17.8, 3, -3.9, 2.6, 0xff9a40, 0.7); fx.halo(24, 9, -4, 4, 0xa6ecff, 0.5); fx.halo(6.8, 7.2, -4.4, 6, 0xff4a22, 0.28); fx.halo(19.5, 3.5, 1.3, 1.6, 0xff3a20, 0.7);
+    fx.halo(24, 9, -4, 4, 0xa6ecff, 0.5); fx.halo(6.8, 7.2, -4.4, 6, 0xff4a22, 0.28); fx.halo(19.5, 3.5, 1.3, 1.6, 0xff3a20, 0.7);
 
     // Suchscheinwerfer hinter dem Zaun
     for (const x of [46.5, 56.5, 64]) { const q = fx.beam([-0.15, 0], [0.15, 0], [-2.6, 20], [2.6, 20], 0, 0x9fdcf0, 0.3); q.position.set(x, -2, -16); this.search.push(q); }
     // Lichtschächte und Nebel
     fx.beam([-11.4, 10], [-3, 10], [-7, 0], [4.5, 0], -3.3, 0xff7a3a, 0.5); fx.beam([-2, 10], [3, 10], [3, 0], [10.5, 0], -3.2, 0xff7a3a, 0.42, 0.2, 0.05);
     fx.beam([-9.5, 9], [-7, 9], [-4, 0], [-0.5, 0], 0.9, 0xff8a4a, 0.14); fx.beam([9.5, 10], [12, 10], [13, 0], [17, 0], -3.3, 0xff7a3a, 0.2, 0.3, 0.06);
-    for (const x of [-8.2, 3.8, 17.2, 31, 46.5, 60.3, 67.5]) fx.beam([x - 0.4, 4.6], [x + 0.4, 4.6], [x - 2, 0], [x + 2, 0], -3.1, 0x8ad8f0, 0.28);
+    for (const x of [-8.2, 3.8]) fx.beam([x - 0.4, 4.6], [x + 0.4, 4.6], [x - 2, 0], [x + 2, 0], -3.1, 0x8ad8f0, 0.28);
+    for (const x of [17.2, 31, 47.6, 60.9, 67]) fx.beam([x - 0.4, 3.3], [x + 0.4, 3.3], [x - 1.7, 0], [x + 1.7, 0], -1.25, 0x8ad8f0, 0.2);
     fx.beam([22, 4.8], [23, 4.8], [20.6, 0], [24.6, 0], -1.2, 0xff3018, 0.3); fx.beam([26, 4.8], [26.9, 4.8], [24.6, 0], [28, 0], -1.2, 0x8ad8f0, 0.25);
     fx.mist(28, 3, -12, 130, 16, 0xe07038, 0x2f5660, 0.55, 0.05, 0.12); fx.mist(27, 1.2, -3.4, 108, 5, 0xc86a3c, 0x3c6a72, 0.38, 0.07);
     fx.mist(27, 0.5, 1.4, 108, 3, 0xa85a34, 0x35626a, 0.24, 0.1, 0.3); fx.mist(10.5, -3, -1, 3.4, 4.5, 0xff5a30, 0xff5a30, 0.5, 0.1, 0.4);

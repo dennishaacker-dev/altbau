@@ -7,12 +7,15 @@ const KEYS: Record<string, Btn> = {
 };
 // Standard-Belegung: 0 = A/Kreuz, 1 = B/Kreis, 2 = X/Quadrat, 9 = Menü, 12–15 = Steuerkreuz
 const PAD: [number, Btn][] = [[0, 'jump'], [1, 'roll'], [5, 'roll'], [2, 'use'], [9, 'menu'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
-const LABEL: Record<'pad' | 'key', Partial<Record<Btn, string>>> = {
+const LABEL: Record<'pad' | 'key' | 'touch', Partial<Record<Btn, string>>> = {
   pad: { jump: 'A', roll: 'B', use: 'X', menu: '☰' }, key: { jump: 'Leertaste', roll: 'Umschalt', use: 'E', menu: 'Esc' },
+  touch: { jump: 'A', roll: 'B', use: 'X', menu: 'II' }, // TOUCH
 };
 
 export class Input {
-  device: 'pad' | 'key' = 'key';
+  device: 'pad' | 'key' | 'touch' = 'key';
+  /** TOUCH: wird von touch.ts gefüllt */
+  virtual = { x: 0, y: 0, held: new Set<Btn>(), tapped: new Set<Btn>() };
   private keys = new Set<Btn>(); private tapped = new Set<Btn>();
   private was = new Set<Btn>(); private now = new Set<Btn>(); private fresh = new Set<Btn>();
   private ax = 0; private ay = 0;
@@ -29,6 +32,11 @@ export class Input {
     this.was = this.now; this.now = new Set([...this.keys, ...this.tapped]); this.tapped.clear();
     this.ax = (this.now.has('right') ? 1 : 0) - (this.now.has('left') ? 1 : 0);
     this.ay = (this.now.has('up') ? 1 : 0) - (this.now.has('down') ? 1 : 0);
+    const v = this.virtual; // TOUCH (bis v.tapped.clear)
+    for (const b of [...v.held, ...v.tapped]) this.now.add(b);
+    if (v.x) this.ax = v.x;
+    if (v.y) this.ay = v.y;
+    v.tapped.clear();
     const p = this.pad();
     if (p) {
       for (const [n, b] of PAD) if (p.buttons[n]?.pressed) { this.now.add(b); this.device = 'pad'; }

@@ -26,12 +26,12 @@ export class Ui {
     p.className = s ? `on ${s === 'pause' ? 'title' : s}` : '';
     $('hud').style.opacity = s === 'title' || s === 'end' ? '0' : '1';
     if (!s) { this.set('panel', ''); return; }
-    const k = (b: Parameters<Input['label']>[0]) => `<kbd>${input.label(b)}</kbd>`, pad = input.device === 'pad';
+    const k = (b: Parameters<Input['label']>[0]) => `<kbd>${input.label(b)}</kbd>`, pad = input.device === 'pad', touch = input.device === 'touch'; // TOUCH: nur `touch`
     if (s === 'title' || s === 'pause') {
       const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">Sektor 7, Wartungshof. Finde einen Weg zum Aufzug.</p>
-        <div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
-        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken, loslassen</span><kbd>${input.label('use')}</kbd><span>Benutzen</span></div>
-        <button class="go">${s === 'title' ? 'Starten' : 'Weiter'}: ${input.label('jump')}</button></div>`;
+        ${touch ? '<p class="sub">Links laufen, nach unten ducken. A springen, B rollen, X benutzen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
+        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken, loslassen</span><kbd>${input.label('use')}</kbd><span>Benutzen</span></div>`}
+        <button class="go">${s === 'title' ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
       if (this.set('panel', html)) this.bind('.go', () => this.onGo());
     } else if (s === 'dock') {
       const c = g.cyber;
@@ -42,12 +42,14 @@ export class Ui {
           return im ? `<button class="slot ${im.id === this.sel ? 'sel' : ''}" data-id="${im.id}"><span class="s">${sl.name}</span><span>${im.name}</span><span class="${c.has(im.id) ? 'on' : 's'}">${c.has(im.id) ? 'aktiv' : `Last ${im.load}`}</span><p>${im.text}<br>${im.use}, ${im.cost} Energie</p></button>`
             : `<div class="slot empty"><span>${sl.name}</span><span>kein Modul</span></div>`;
         }).join('')}
-        <p class="note">${this.note}</p><p class="foot">${k('jump')}ein- oder ausbauen &nbsp; ${k('roll')}fertig</p></div>`;
-      if (this.set('panel', html)) document.querySelectorAll<HTMLElement>('.slot[data-id]').forEach(e => e.onclick = () => { this.sel = e.dataset.id as ImplantId; this.onPick(this.sel); });
+        <p class="note">${this.note}</p>${touch ? '<button class="go">Fertig</button>' : `<p class="foot">${k('jump')}ein- oder ausbauen &nbsp; ${k('roll')}fertig</p>`}</div>`;
+      if (!this.set('panel', html)) return;
+      if (touch) this.bind('.go', () => this.onLeave());
+      document.querySelectorAll<HTMLElement>('.slot[data-id]').forEach(e => e.onclick = () => { this.sel = e.dataset.id as ImplantId; this.onPick(this.sel); });
     } else {
       const m = Math.floor(g.time / 60), sec = Math.floor(g.time % 60).toString().padStart(2, '0');
       const html = `<div class="box"><h2>Wartungshof verlassen</h2><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
-        <button class="go">Noch einmal: ${input.label('jump')}</button></div>`;
+        <button class="go">Noch einmal${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
       if (this.set('panel', html)) this.bind('.go', () => this.onGo());
     }
   }

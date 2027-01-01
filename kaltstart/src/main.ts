@@ -11,6 +11,7 @@ import { DT, Game } from './sim/game';
 import { L } from './sim/level';
 import { idle, type GameEvent } from './sim/player';
 import { Ui } from './ui';
+import { initTouch, isTouch, viewHeight } from './touch'; // TOUCH
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
@@ -27,16 +28,18 @@ let game = new Game();
 
 let W = 1, H = 1, quality = 1;
 function resize() {
-  W = innerWidth; H = innerHeight;
+  W = innerWidth; H = viewHeight(); // TOUCH: sonst innerHeight
   // Auflösung auf etwa 1440p begrenzen, darüber sieht man bei Pixel-Art keinen Unterschied
-  const pr = Math.min(devicePixelRatio, 2, 1440 / H) * quality;
+  const pr = Math.min(devicePixelRatio, 2, 1440 / H) * quality * (isTouch() ? 0.7 : 1); // TOUCH: Faktor für Handys
   renderer.setPixelRatio(pr); renderer.setSize(W, H);
   post.composer.setPixelRatio(pr); post.composer.setSize(W, H);
   post.u.res.value.set(W * pr, H * pr);
   cam.aspect = W / H;
   cam.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize);
+const touch = initTouch(input, resize, () => sound.start()); // TOUCH
+resize();
 
 const look = new THREE.Vector3(L.start.x + 3, 2.4, 0);
 let shake = 0, hit = 0, zoom = 1, time = 0;
@@ -126,7 +129,10 @@ function draw(dt: number) {
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
 
-function frame(dt: number) { time += dt; input.poll(); menus(); simulate(dt); draw(dt); }
+function frame(dt: number) {
+  time += dt; input.poll(); menus(); simulate(dt); draw(dt);
+  touch(ui.screen === null, !!game.prompt?.ok); // TOUCH
+}
 
 ui.show('title', game, input);
 let last = performance.now(), manual = false, slow = 16, tuned = performance.now() + 2000;

@@ -43,3 +43,7 @@ node scripts/playthrough.cjs      # kompletter Durchlauf mit simuliertem Gamepad
 node scripts/shoot.cjs shots      # Bildschirmfotos aller Stationen
 node scripts/anim.cjs anim.png    # Kontaktbogen der Animationen
 ```
+
+## Vorläufige Handy-Steuerung
+
+Sitzt in `src/touch.ts` und `src/touch.css`. Zum Entfernen beide Dateien löschen und die mit `TOUCH` markierten Stellen zurückbauen (`grep -rn TOUCH src`).

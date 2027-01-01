@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaltstart Kartenentwurf</title>
+<meta name="claude:search" content="Kartenentwurf für das Pixel-Art-Spiel Kaltstart, ein Cyberpunk-Metroidvania. Querschnitt mit fünf verbundenen Räumen, in dem man den geplanten Weg in sieben Schritten durchklickt. Dazu Raumideen, Implantat-Wege, nötige Umbauten und offene Fragen. Dunkles Petrol mit rostrotem Abendhimmel.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#14282c;--deep:#0e1d20;--ink:#f0e7da;--dim:#b3c0bb;--sky:#a8432a;--arm:#ffb066;--servo:#5fe3d0;--tarn:#f29ac4;--line:#3b575b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+h1,h2,h3{font-family:VT323,monospace;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(38px,6vw,52px)}h2{font-size:36px;margin-bottom:18px}h3{font-size:27px}
+p{margin:8px 0;max-width:68ch}
+.top{background:var(--sky);padding-bottom:4px}.top p{color:#fff;margin-bottom:0}
+.map{background:linear-gradient(var(--sky),#5c2d2b 42%,var(--deep) 75%);padding-top:12px}
+.scroll{overflow-x:auto}.scroll svg{display:block;width:100%;min-width:720px;height:auto}
+svg text{font-family:VT323,monospace;fill:var(--ink)}
+.room{fill:#1c3a3f;stroke:#587a7e;stroke-width:2;transition:fill .25s}.room.seen{fill:#28545a}.room.now{fill:#33707a;stroke:var(--ink);stroke-width:3}
+#path{fill:none;stroke:#fff;stroke-width:5;stroke-linejoin:round;stroke-dasharray:2 11;stroke-linecap:round}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin-block:18px 12px}
+button{font:22px VT323,monospace;min-height:44px;min-width:44px;padding:4px 14px;background:#1c3a3f;color:var(--ink);border:2px solid #587a7e;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--deep);border-color:var(--ink)}button:focus-visible{outline:3px solid var(--servo);outline-offset:2px}
+#say{min-height:112px}#say h3{margin-bottom:4px}#say b{font-weight:600}
+.rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:28px 36px}
+.rooms p{margin:6px 0}.meta{color:var(--dim)}
+.alt{background:var(--deep)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px}
+li{margin:8px 0;max-width:66ch}ul,ol{padding-left:22px;margin:0}
+.a{color:var(--arm)}.s{color:var(--servo)}.t{color:var(--tarn)}.a,.s,.t{font-weight:600}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="band top"><h1>Fünf Räume, ein Rundweg</h1>
+<p>Entwurf zum Zerpflücken. Jedes Implantat öffnet einen neuen Raum und zugleich eine Stelle, an der du schon warst. Ziel sind 15 bis 20 Minuten beim ersten Durchspielen.</p></div>
+<div class="band map"><div class="steps" id="steps" role="group" aria-label="Schritte des Wegs"></div><div class="scroll">
+<svg viewBox="0 30 1000 590" role="img" aria-label="Querschnitt: links der Wartungshof mit Wachzone, in der Mitte die Umschlaghalle als Knoten, darunter der Kühltunnel, darüber die Dächer, rechts der Kontrollturm.">
+<g fill="#6b2f2b"><path d="M0 300V190h60v-40h70v60h50v-80h80v110h70v-50h60V300z"/></g>
+<path d="M0 420H1000V640H0z" fill="#0a1618"/>
+<rect class="room" id="hof" x="20" y="265" width="200" height="155"/><rect class="room" id="zone" x="220" y="265" width="200" height="155"/>
+<rect class="room" id="halle" x="420" y="180" width="200" height="240"/><rect class="room" id="tunnel" x="90" y="490" width="440" height="110"/>
+<rect class="room" id="dach" x="360" y="50" width="330" height="100"/><path class="room" id="turm" d="M620 320h90V90h250v330H620z"/>
+<g stroke="#587a7e" stroke-width="5"><path d="M50 340h100M470 250h-50M420 150v30M620 150v30M700 350"/></g>
+<path d="M770 210h130M770 300h130" stroke="#587a7e" stroke-width="5"/>
+<path d="M110 420v70M150 420v70M465 420v70M505 420v70" stroke="#587a7e" stroke-width="3"/>
+<path id="path"/>
+<g font-size="25"><text x="30" y="290">Wartungshof</text><text x="232" y="290">Wachzone</text><text x="434" y="206">Umschlaghalle</text><text x="180" y="518">Kühltunnel</text><text x="376" y="80">Dächer</text><text x="725" y="120">Kontrollturm</text></g>
+<g font-size="20">
+<g style="fill:var(--arm)"><rect x="214" y="352" width="12" height="44" fill="var(--arm)"/><rect x="465" y="414" width="40" height="12" fill="var(--arm)"/><rect x="800" y="296" width="44" height="12" fill="var(--arm)"/></g>
+<text x="238" y="350" style="fill:var(--arm)">Rolltor</text><text x="515" y="462" style="fill:var(--arm)">Lastentor</text><text x="800" y="327" style="fill:var(--arm)">Panzertür</text>
+<rect x="110" y="414" width="40" height="12" fill="var(--servo)"/><rect x="50" y="334" width="44" height="12" fill="var(--servo)"/><rect x="420" y="244" width="50" height="12" fill="var(--servo)"/><rect x="770" y="204" width="44" height="12" fill="var(--servo)"/>
+<text x="160" y="462" style="fill:var(--servo)">Schacht</text><text x="156" y="346" style="fill:var(--servo)">Steg</text><text x="478" y="262" style="fill:var(--servo)">Sims</text><text x="770" y="234" style="fill:var(--servo)">Lüftungsschacht</text>
+<path d="M650 325v90M665 325v90M680 325v90" stroke="var(--tarn)" stroke-width="5"/><text x="626" y="446" style="fill:var(--tarn)">Lichtschranken</text>
+<text x="806" y="162">Ziel</text></g>
+<path d="M850 142v24M850 142l20 7-20 7" stroke="var(--ink)" stroke-width="3" fill="var(--ink)"/>
+<g font-size="20"><text x="300" y="552" style="fill:var(--servo)">◆ Beinservos</text><text x="560" y="80" style="fill:var(--tarn)">◆ Tarnhaut</text><text x="118" y="385" style="fill:var(--arm)">◆ Kraftarm</text></g>
+<g id="me"><rect x="-6" y="-26" width="12" height="26" fill="#fff"/><rect x="-5" y="-38" width="10" height="10" fill="#fff"/></g>
+</svg></div>
+<div id="say" aria-live="polite"></div>
+<p>Farben: <span class="a">Kraftarm</span>, <span class="s">Beinservos</span>, <span class="t">Tarnhaut</span>. Weiße Punkte zeigen den Weg des gewählten Schritts.</p></div>
+
+<div class="band"><h2>Was jeden Raum besonders macht</h2><div class="rooms">
+<div><h3>Wartungshof und Wachzone</h3><p>Gibt es schon. Hier lernst du Klettern, Schleichen, Deckung und Kampf. Der hohe Steg ist von Anfang an zu sehen, aber noch unerreichbar.</p><p class="meta">Fund: <span class="a">Kraftarm</span>, Neuralchip. Beim Zurückkommen: Energiezelle auf dem Steg.</p></div>
+<div><h3>Umschlaghalle</h3><p>Der Knoten der Karte: ein hoher Raum mit Kränen und hängenden Containern. Du siehst sofort drei Ausgänge und kommst nur durch einen. Wenige Gegner, dafür eine Station zum Umbauen und Speichern.</p><p class="meta">Neu: Klettern in die Höhe statt Laufen nach rechts.</p></div>
+<div><h3>Kühltunnel</h3><p>Eng, dunkel, Dampf aus Rohren. Ein einzelner Schildträger im schmalen Gang, an dem du nicht einfach vorbeikommst. Direkt hinter dem Fund steht eine Station, und der Schacht darüber ist die erste Probe für die neuen Beine.</p><p class="meta">Fund: <span class="s">Beinservos</span>. Neu: Dampf, der den Weg im Takt versperrt.</p></div>
+<div><h3>Dächer</h3><p>Weite Sprünge im Schneetreiben, Blick über die ganze Stadt. Kaum Wände, also kaum Deckung. Schützen sehen dich von weit her, der Ziellaser gibt den Takt vor.</p><p class="meta">Fund: <span class="t">Tarnhaut</span>. Neu: Wind und lange Schussbahnen.</p></div>
+<div><h3>Kontrollturm</h3><p>Die Prüfung. Lichtschranken lassen dich nur getarnt hinein. Drinnen gibt es zwei Wege: durch die Panzertür in den Kampf gegen Schildträger und Schützen als Duo, oder oben durch den Lüftungsschacht an allen vorbei.</p><p class="meta">Neu: Kameras, Lichtschranken, das Duo.</p></div>
+</div></div>
+
+<div class="band alt"><div class="two"><div><h2>Die Entscheidung am Ende</h2>
+<p>Jedes Implantat belastet mit 2, mehr als 4 geht nicht. Du kannst also immer nur zwei von dreien tragen. Die Lichtschranken gehen jedes Mal wieder an, du brauchst also die <span class="t">Tarnhaut</span>. Der zweite Platz ist deine Wahl:</p>
+<ul><li>mit <span class="a">Kraftarm</span>: direkter Weg, harter Kampf</li><li>mit <span class="s">Beinservos</span>: Umweg durch die Höhe, fast ohne Kampf</li></ul>
+<p>Eine falsche Wahl ist kein Ende: Der Rückweg zur Station bleibt immer offen. Ein Prüfskript hat alle möglichen Spielstände dieses Entwurfs durchprobiert und keine Sackgasse gefunden.</p></div>
+<div><h2>Was ich dafür umbauen müsste</h2><ul>
+<li>Die Beinservos verschwinden aus der ersten Station. Sonst ist der hohe Steg kein Grund zurückzukehren.</li>
+<li>Der Schacht im Hof ist heute tödlich. Er bekäme unten ein Gitter, das sich nur vom Tunnel aus öffnet.</li>
+<li>Das Spiel kennt bisher nur einen Raum. Übergänge, Speichern und Kartenansicht fehlen noch.</li></ul></div></div></div>
+
+<div class="band"><h2>Hier brauche ich deine Meinung</h2><ol>
+<li><b>Beinservos erst im zweiten Gebiet:</b> Der Hof wird dadurch am Anfang einfacher, das Zurückkommen dafür lohnender. Einverstanden?</li>
+<li><b>Tarnhaut als drittes Implantat:</b> Oder reizt dich das Hacken von Türen und Lampen mehr? Dann würde aus den Lichtschranken ein Sicherheitsschloss.</li>
+<li><b>Zwei Wege im Turm:</b> Reicht das als Finale, oder willst du einen Endgegner, an dem niemand vorbeikommt?</li>
+<li><b>Ein Satz zur Figur:</b> Was will sie im Kontrollturm? Ausbrechen, etwas stehlen, jemanden finden? Davon hängt ab, was am Ziel steht.</li></ol></div>
+
+<script>{
+const S=[
+ {n:'Hof',at:['hof'],seen:[],d:'M35 408H195',t:'Kraftarm einbauen und das Rolltor aufstemmen',b:'Oben hängt der hohe Steg mit dem Spind. Du siehst ihn, kommst aber nicht hinauf.'},
+ {n:'Wachzone',at:['zone','halle'],seen:['hof'],d:'M195 408H540',t:'An den Wachen vorbei zum Aufzug',b:'Er bringt dich in die Umschlaghalle. Drei Ausgänge: ein Lastentor im Boden, ein Sims weit oben, ein Gang voller Lichtschranken.'},
+ {n:'Kühltunnel',at:['tunnel'],seen:['hof','zone','halle'],d:'M540 408H485V588H330',t:'Lastentor aufstemmen und nach unten',b:'Der Kraftarm öffnet das Tor für immer. Am Ende des Tunnels liegen die Beinservos, gleich daneben steht eine Station.'},
+ {n:'Zurück im Hof',at:['hof'],seen:['zone','halle','tunnel'],d:'M330 588H130V408H60V334H135',t:'Den Schacht hinauf, und plötzlich kennst du den Ort',b:'Du kommst mitten im Hof heraus. Jetzt erreichst du den hohen Steg und holst die Energiezelle. Kraftarm und Beinservos passen zusammen hinein. Das ist der Moment, um den es geht.'},
+ {n:'Dächer',at:['dach'],seen:['hof','zone','halle','tunnel'],d:'M135 408H445V238H560V140H650',t:'Über den Sims in der Halle auf die Dächer',b:'Der Weg durch die Wachzone ist schon offen. Oben wartet die Tarnhaut, bewacht von Schützen mit freier Sicht.'},
+ {n:'Umbauen',at:['halle'],seen:['hof','zone','tunnel','dach'],d:'M650 140H600V408H550',t:'Hinunterspringen und entscheiden',b:'Drei Implantate, aber nur Platz für zwei. An der Station in der Halle legst du fest, wie du in den Turm gehst.'},
+ {n:'Turm',at:['turm'],seen:['hof','zone','halle','tunnel','dach'],d:'M550 408H745V200H925M745 290H925V166H890',t:'Getarnt durch die Lichtschranken',b:'Danach teilt sich der Weg: mit dem Kraftarm durch die Panzertür, mit den Beinservos durch den Lüftungsschacht.'}];
+const $=q=>document.querySelector(q),box=$('#steps'),say=$('#say'),path=$('#path'),me=$('#me');
+const show=i=>{const s=S[i];
+ document.querySelectorAll('.room').forEach(r=>{r.classList.toggle('now',s.at.includes(r.id));r.classList.toggle('seen',s.seen.includes(r.id))});
+ path.setAttribute('d',s.d);const p=path.getPointAtLength(path.getTotalLength());me.setAttribute('transform',`translate(${p.x} ${p.y})`);const sc=$('.scroll');sc.scrollLeft=p.x/1000*sc.scrollWidth-sc.clientWidth/2;
+ say.replaceChildren();const h=document.createElement('h3'),t=document.createElement('p');h.textContent=s.t;t.textContent=s.b;say.append(h,t);
+ [...box.children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i))};
+S.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.id='step'+i;b.textContent=s.n;b.onclick=()=>show(i);box.append(b)});
+show(3);
+}</script></body></html>

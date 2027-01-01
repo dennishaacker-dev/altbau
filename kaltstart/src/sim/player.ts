@@ -154,7 +154,7 @@ export class Player {
         const ox = this.x;
         this.moveX(this.vx * dt);
         this.travel += Math.abs(this.x - ox);
-        if (Math.floor(before / 1.3) !== Math.floor(this.travel / 1.3)) this.events.push('step');
+        if (Math.floor(before / 1.5) !== Math.floor(this.travel / 1.5)) this.events.push('step');
         if (i.rollPressed) { this.beginRoll(ax); break; }
         if (this.buffered < T.buffer && (!this.low || this.canStand())) { this.jump(); break; }
         if (!this.onFloor()) { this.peak = this.y; this.airT = 0; this.servoTried = true; this.vy = 0; this.set('air'); break; }

@@ -31,14 +31,15 @@ function seq(keys: [number, Pose][], t: number) {
   return keys[keys.length - 1][1];
 }
 
-const RUN = { th: [40, 24, -4, -30, -34, -6, 34, 56], kn: [14, 36, 30, 14, 48, 106, 104, 58], ft: [8, 2, 0, -18, -40, -30, -8, 6] };
+// Sprint: Aufsatz, Stütz, Abdruck mit gestrecktem Bein, Ferse zum Gesäß, hoher Kniehub
+const RUN = { th: [38, 14, -14, -44, -40, 0, 50, 76], kn: [20, 34, 24, 8, 62, 126, 122, 72], ft: [4, 0, -6, -34, -46, -34, -6, 10] };
 const WALK = { th: [26, 17, 3, -13, -22, -8, 17, 30], kn: [4, 15, 7, 7, 30, 58, 48, 18], ft: [10, 0, 0, -6, -26, -14, 0, 8] };
 function gait(c: typeof RUN, ph: number, arm: number, el: number, lean: number, hop: number): Pose {
   const s = Math.cos(ph * Math.PI * 2);
   return P({
     rt: loop(c.th, ph), rk: loop(c.kn, ph), rf: loop(c.ft, ph), lt: loop(c.th, ph + 0.5), lk: loop(c.kn, ph + 0.5), lf: loop(c.ft, ph + 0.5),
     la: s * arm + 4, ra: -s * arm + 4, le: el + s * el * 0.28, re: el - s * el * 0.28, lo: 9, ro: 9,
-    lean, curl: lean * 0.35, head: -lean * 0.55, twist: s * 11, lift: hop * Math.max(0, Math.sin(ph * Math.PI * 4 - 2.5)),
+    lean, curl: lean * 0.35, head: -lean * 0.55, twist: s * 11, lift: hop * Math.max(0, Math.sin(ph * Math.PI * 4 - 4.08)),
   });
 }
 
@@ -66,11 +67,11 @@ export function poseFor(p: Player, time: number): { pose: Pose; blend: number; i
       const b = Math.sin(time * 1.7), idle = { ...IDLE, curl: IDLE.curl + b * 1.6, la: IDLE.la + b, ra: IDLE.ra - b, head: IDLE.head + Math.sin(time * 0.6) * 4, twist: Math.sin(time * 0.45) * 3 };
       if (v < 0.25) return { pose: idle, blend: 11, ik: 0 };
       const k = sm((v - 2) / 2.2);
-      const ph = p.travel / (1.55 + k * 1.15);
-      let pose = mix(gait(WALK, ph, 24, 22, 4, 0), gait(RUN, ph, 50, 84, 17, 0.055), k);
+      const ph = p.travel / (1.55 + k * 1.45);
+      let pose = mix(gait(WALK, ph, 24, 22, 4, 0), gait(RUN, ph, 70, 92, 25, 0.13), k);
       pose = mix(idle, pose, sm(v / 1.4));
       if (p.vx * p.face < -0.5) pose = P({ lt: 46, lk: 34, lf: 12, rt: -16, rk: 52, rf: -30, lean: -16, head: 10, la: 34, le: 40, ra: -36, re: 50, lo: 26, ro: 22 });
-      return { pose, blend: 22, ik: 0 };
+      return { pose, blend: 22 + k * 26, ik: 0 };
     }
     case 'air': {
       if (p.servoT < 0.55 && p.vy > 2) return { pose: SERVO, blend: 20, ik: 0 };

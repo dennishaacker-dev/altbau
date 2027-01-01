@@ -67,7 +67,7 @@ export class Roofs {
     const P = (x: number, y: number, z: number, color: number, k: number, dist: number, seed = 0) => { w.pool.defs.push({ x, y, z, color, k, dist, seed }); w.fx.halo(x, y, z - 0.2, 2.6, color, 0.4); };
     P(D.door, 2.4, -1.2, 0xff9a40, 18, 8); P(331, 7.9, -1.6, 0xff3a20, 46, 12); P(317.2, 3.4, -2.5, 0xffb060, 16, 8); P(348.4, 7, -3, 0xff8a40, 18, 9);
     for (const [x, y, sd] of [[320.5, 4.2, 0], [342.2, 8.15, 5], [359, 7.55, 0]]) w.lamp(x, y, -1.4, 0xa6ecff, 46, sd);
-    w.fx.mist(341, -3.5, -4, 90, 7, 0xd06a34, 0xc8602e, 0.5, 0.07); w.fx.mist(341, 1, -7, 90, 8, 0x8a4a34, 0x7a4636, 0.35, 0.1, 0.16); w.fx.mist(332, 0.6, 1.4, 62, 3, 0x35626a, 0x4a6a72, 0.18, 0.25, 0.3);
+    w.fx.mist(341, -3.5, -4, 90, 7, 0xd06a34, 0xc8602e, 0.5, 0.07); w.fx.mist(341, 1, -7, 90, 8, 0x8a4a34, 0x7a4636, 0.35, 0.1, 0.16); w.flatMist.push(w.fx.mist(332, 0.6, 1.4, 62, 3, 0x35626a, 0x4a6a72, 0.18, 0.25, 0.3));
   }
 
   private house(b: Batch) {

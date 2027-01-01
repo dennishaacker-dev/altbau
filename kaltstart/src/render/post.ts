@@ -12,7 +12,7 @@ export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.
   const plain = new RenderPass(scene, cam), deep = new ScenePass(scene, cam), fog = new FogPass(deep, field, cam), focus = new FocusPass(deep);
   for (const p of [plain, deep, fog, focus]) c.addPass(p);
   scene.environment = makeSurroundings(r); scene.environmentIntensity = 0;
-  c.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.75, 0.85));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.75, 0.85); c.addPass(bloom);
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, t: { value: 0 }, fade: { value: 0 }, hit: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
     vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -32,6 +32,8 @@ export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.
   /** `rich`: schöne Grafik, `env`: wie viel Himmel sich in Metall spiegelt */
   const draw = (dt: number, rich: boolean, env = 0.55, foggy = false) => {
     plain.enabled = !rich; fog.enabled = rich && foggy; deep.enabled = focus.enabled = rich; mirror.wet.value = rich ? 1 : 0;
+    // Der Nebel leuchtet schon selbst um die Lampen, deshalb weniger Überstrahlen
+    bloom.strength = rich ? 0.38 : 0.5; bloom.threshold = rich ? 1 : 0.85; bloom.radius = rich ? 0.68 : 0.75;
     // Nur für die Umgebung, nicht für die Figuren: die werden vorher einzeln gezeichnet
     scene.environmentIntensity = rich ? env : 0; c.render(dt); scene.environmentIntensity = 0;
   };

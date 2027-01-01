@@ -1,33 +1,43 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
-import { STEAM, steamAt } from '../sim/level';
+import { D, STEAM, steamAt } from '../sim/level';
 import type { Game } from '../sim/game';
 import type { LightPool } from './lights';
 import { DEPTH, VERT, type ScenePass } from './depth';
 import { rng } from './pix';
 
 const LIGHTS = 14, PUFFS = 8;
-/** Nebel je Raum: Dichte am Boden, Höhe in Metern, in der er dünn wird, und Eigenfarbe. Ohne Eintrag kein Nebel. */
-const ROOM: Partial<Record<Game['room'], { k: number; h: number; c: number }>> = { tunnel: { k: 0.3, h: 1.15, c: 0x1c3a42 } };
+/** Nebel je Raum: Dichte am Boden, Höhe in Metern, in der er dünn wird, wie weit er nach hinten reicht, Eigenfarbe (`warm`: links im Hof) und Böden [von, bis, Höhe] */
+type Ground = [number, number, number];
+const FLAT: Ground[] = [[-1e4, 1e4, 0]];
+const ROOM: Record<Game['room'], { k: number; h: number; z: number; c: number; warm?: number; g?: Ground[] }> = {
+  hof: { k: 0.17, h: 1, z: -5, c: 0x1e3a42, warm: 0x8a4524 },
+  halle: { k: 0.17, h: 1.9, z: -7.5, c: 0x1c3a42 },
+  tunnel: { k: 0.3, h: 1.15, z: -5, c: 0x1c3a42 },
+  dach: { k: 0.22, h: 0.8, z: -6, c: 0x24343c, g: D.blocks },
+  turm: { k: 0.08, h: 1.6, z: -6, c: 0x1c3a42 },
+};
+const GROUNDS = 5;
 
 interface Flash { x: number; y: number; c: THREE.Color; age: number }
 
 /** Sammelt, was im Nebel leuchtet und ihn bewegt: Lampen, Schüsse, Zielstrahlen, Dampfdüsen, Figuren */
 export class FogField {
   readonly u = {
-    t: { value: 0 }, dens: { value: 0 }, top: { value: 1 }, own: { value: new THREE.Color() }, tr: { value: [] as THREE.Vector4[] },
+    t: { value: 0 }, dens: { value: 0 }, top: { value: 1 }, own: { value: new THREE.Color() }, warm: { value: new THREE.Color() }, back: { value: -5 }, gr: { value: Array.from({ length: GROUNDS }, () => new THREE.Vector3(1e5, 1e5, 0)) }, tr: { value: [] as THREE.Vector4[] },
     lp: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) }, lc: { value: Array.from({ length: LIGHTS }, () => new THREE.Color()) }, ln: { value: 0 },
     pf: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4(0, 0, 0, 0)) },
   };
   private flashes: Flash[] = []; private seen = new WeakSet<object>();
   constructor(private pool: LightPool, trail: THREE.Vector4[]) { this.u.tr.value = trail; }
-  on(g: Game) { return !!ROOM[g.room]; }
+  /** In der Flugszene über der Schlucht gibt es keinen Bodennebel */
+  on(camX: number) { return camX > -100; }
   update(g: Game, dt: number, t: number, camX: number) {
     const r = ROOM[g.room], u = this.u; u.t.value = t;
     for (const b of g.bullets) if (!this.seen.has(b)) { this.seen.add(b); this.flashes.push({ x: b.x, y: b.y, c: new THREE.Color(b.mine ? 0xffb060 : 0xff6a3a), age: 0 }); }
     this.flashes = this.flashes.filter(f => (f.age += dt) < 0.16);
-    if (!r) return;
-    u.dens.value = r.k; u.top.value = r.h; u.own.value.setHex(r.c);
+    u.dens.value = r.k; u.top.value = r.h; u.own.value.setHex(r.c); u.warm.value.setHex(r.warm ?? r.c); u.back.value = r.z;
+    u.gr.value.forEach((v, i) => { const q = (r.g ?? FLAT)[i]; if (q) v.set(...q); else v.set(1e5, 1e5, 0); });
     let n = 0;
     const add = (x: number, y: number, z: number, d: number, c: THREE.Color, k: number) => { if (n < LIGHTS && k > 0.01) { u.lp.value[n].set(x, y, z, 1 / d); u.lc.value[n++].copy(c).multiplyScalar(k); } };
     // Schüsse zuerst: sie dürfen nie aus der Liste fallen
@@ -54,12 +64,18 @@ export class FogPass extends Pass {
     const r = rng(404), noise = new THREE.DataTexture(Uint8Array.from({ length: 4096 }, () => r() * 255), 64, 64, THREE.RedFormat);
     noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = noise.minFilter = THREE.LinearFilter; noise.needsUpdate = true;
     const mk = (uniforms: Record<string, THREE.IUniform>, f: string) => new THREE.ShaderMaterial({ uniforms: { ...from.shared, ...uniforms }, vertexShader: VERT, fragmentShader: DEPTH + f, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-    this.march = mk({ ...field.u, eye: this.eye, ns: { value: noise } }, /* glsl */`uniform float t,dens,top;uniform int ln;uniform vec3 own,eye,lc[${LIGHTS}];uniform vec4 lp[${LIGHTS}],pf[${PUFFS}],tr[16];uniform sampler2D ns;
+    this.march = mk({ ...field.u, eye: this.eye, ns: { value: noise } }, /* glsl */`uniform float t,dens,top;uniform int ln;uniform float back;uniform vec3 own,warm,eye,gr[${GROUNDS}],lc[${LIGHTS}];uniform vec4 lp[${LIGHTS}],pf[${PUFFS}],tr[16];uniform sampler2D ns;
       float h(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(ns,(i+f+.5)/64.).r;}
+      float m0(vec2 p){vec3 d=pos(p)-eye;return eye.x-d.x*eye.z/d.z;}
       void main(){vec3 P=pos(u),D=P-eye;gl_FragColor=vec4(0.,0.,0.,1.);
         // Nebel liegt zwischen Bildebene z = 1,9 und dem, was man dort sieht
-        float a=(1.9-eye.z)/D.z;if(a>=1.)return;float len=length(D)*(1.-a);vec3 A=eye+D*a;
+        float a=(1.9-eye.z)/D.z;if(a>=1.)return;
+        if(P.z<back){D*=(back-eye.z)/D.z;P=eye+D;a=(1.9-eye.z)/D.z;}
+        float len=length(D)*(1.-a);vec3 A=eye+D*a;
+        // Boden unter diesem Bildpunkt; neben den Dächern sinkt der Nebel in die Schlucht
+        float fl=-9.;for(int i=0;i<${GROUNDS};i++)fl=max(fl,mix(-9.,gr[i].z,smoothstep(-.5,.1,m0(u)-gr[i].x)*smoothstep(-.5,.1,gr[i].y-m0(u))));
+        vec3 air=mix(warm,own,smoothstep(4.,20.,m0(u)));
         // Sog der Figur: Lücke und Verwirbelung entlang ihrer Spur
         vec2 m=eye.xy+D.xy*(-eye.z/D.z),sw=vec2(0.);float gap=0.;
         for(int i=0;i<16;i++){vec2 d=m-tr[i].xy,v=tr[i].zw;float s=length(v),w=exp(-dot(d,d)*2.6)*min(1.,s*.3);gap=max(gap,w);sw+=w*(v*.09+vec2(-d.y,d.x)*s*.22);}
@@ -67,12 +83,12 @@ export class FogPass extends Pass {
         for(int i=0;i<12;i++){vec3 p=A+(P-A)*((float(i)+j)/12.);
           vec2 q=vec2(p.x-sw.x*2.+p.z*.2,p.y*1.9-sw.y*2.+p.z*.3);
           float f=n(q*.6+vec2(t*.2,-t*.05))*.55+n(q*1.5+vec2(-t*.3,t*.1))*.3+n(q*3.7+vec2(t*.45,-t*.2))*.15;
-          float y=max(0.,p.y),k=exp(-y/top)*smoothstep(.36,.68,f)*2.6+.05*exp(-y*.4);
+          float y=max(0.,p.y-fl),k=exp(-y/top)*smoothstep(.36,.68,f)*2.6+.05*exp(-y*.4);
           k*=1.-.85*gap*smoothstep(2.6,.6,abs(p.z));
           for(int e=0;e<${PUFFS};e++){if(pf[e].w==0.)continue;vec2 d=(p.xy-pf[e].xy)/pf[e].z;float w=exp(-dot(d,d)-p.z*p.z*.25)*pf[e].w;k+=w>0.?w*(.35+f*.65):k*w;}
           // vor der Figur dünner, damit Beine und Boden lesbar bleiben
           k*=dens*mix(1.,.45,smoothstep(-.2,.5,p.z));
-          vec3 c=own;
+          vec3 c=air;
           for(int e=0;e<ln;e++){vec3 d=lp[e].xyz-p;float r=dot(d,d)*lp[e].w*lp[e].w;if(r<1.)c+=lc[e]*(1.-r)*(1.-r)*.05/(.35+dot(d,d));}
           float s=exp(-k*len/12.);L+=T*(1.-s)*c;T*=s;}
         gl_FragColor=vec4(L,T);}`);

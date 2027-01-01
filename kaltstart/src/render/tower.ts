@@ -70,7 +70,7 @@ export class Tower {
     for (const x of [434.3, 437.7]) b.tube([[x, 0, -4.4], [x, C.ceil, -4.4]], 0.13, m.pipeRust, 8);
     for (const [x, k] of [[421, 0], [430.6, 4]]) { w.lamp(x, 4.6, -1.4, 0xa6ecff, 56, k); w.fx.beam([x - 0.4, 4.5], [x + 0.4, 4.5], [x - 2, 0], [x + 2, 0], -1.25, 0x8ad8f0, 0.22); }
     this.light(417, 2.8, -1.2, 0xff3a20, 24, 9); this.light(425.8, 2.5, -1.4, 0xff8a40, 16, 8); this.light(436.3, 4.4, -1.6, 0xff8a40, 22, 9); this.light(439.7, 7.8, -1.6, 0x7fd8f0, 30, 10); this.light(435.5, 8.2, -1.4, 0xff8a40, 30, 10); w.lamp(439.7, 12, -1.4, 0xa6ecff, 46);
-    w.fx.mist(425, 1.1, -4.6, 26, 4.5, 0x3c6a72, 0x3c6a72, 0.45, 0.07); w.fx.mist(420, 0.5, 1.4, 42, 3, 0x35626a, 0x35626a, 0.2, 0.1, 0.3);
+    w.flatMist.push(w.fx.mist(425, 1.1, -4.6, 26, 4.5, 0x3c6a72, 0x3c6a72, 0.45, 0.07)); w.flatMist.push(w.fx.mist(420, 0.5, 1.4, 42, 3, 0x35626a, 0x35626a, 0.2, 0.1, 0.3));
   }
 
   private duct(b: Batch) {
@@ -99,7 +99,7 @@ export class Tower {
     b.box(g - 1.7, y + 3.2, -2.7, g + 1.71, y + 3.45, -2.2, m.beam);
     for (let x = top.x0 + 2; x < r; x += 5) b.box(x, c - 0.3, -1.5, x + 1.6, c - 0.18, -0.9, m.lampW);
     this.light(443.5, y + 3.4, -0.6, 0xa6ecff, 22, 10); this.light(449, y + 2.2, -2.6, 0x49ffb4, 12, 7); this.light(g, y + 2.3, -0.9, 0xffa040, 26, 9); this.light(460, y + 2.6, -1.6, 0x7fd8f0, 16, 8);
-    w.fx.mist(451, y + 0.7, -4, 22, 2.4, 0x3c6a72, 0x3c6a72, 0.25, 0.06);
+    w.flatMist.push(w.fx.mist(451, y + 0.7, -4, 22, 2.4, 0x3c6a72, 0x3c6a72, 0.25, 0.06));
   }
 
   private bar(x: number, y: number) {

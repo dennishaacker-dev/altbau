@@ -38,6 +38,10 @@ const writeSave = (s: Save | null) => { try { if (s) localStorage.setItem(SLOT, 
 ui.saved = !!readSave();
 
 let W = 1, H = 1, quality = 1;
+/** Schöne Grafik (nasser Boden, Verdeckung, Tiefenschärfe). Fürs Handy erst einmal aus */
+const LOOK = 'kaltstart-grafik', readLook = () => { try { return localStorage.getItem(LOOK); } catch { return null; } };
+let chosen = readLook(), rich = chosen ? chosen === 'an' : true;
+ui.onLook = () => { rich = !rich; chosen = rich ? 'an' : 'aus'; try { localStorage.setItem(LOOK, chosen); } catch { /* kein Speicher */ } sound.play('ui'); };
 function resize() {
   W = innerWidth; H = viewHeight(); // TOUCH: sonst innerHeight
   // Auflösung auf etwa 1440p begrenzen, darüber sieht man bei Pixel-Art keinen Unterschied
@@ -50,6 +54,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 const touch = initTouch(input, resize, () => sound.start()); // TOUCH
+if (!chosen && isTouch()) rich = false; // TOUCH
 resize();
 
 const look = new THREE.Vector3(intro.shot.camX, intro.shot.camY, 0);
@@ -144,10 +149,11 @@ function menus() {
     if (input.hit('roll') || input.hit('menu')) ui.onLeave();
   } else if (ui.screen) {
     const back = ui.screen === 'pause' && input.hit('menu');
+    if (input.hit('melee')) ui.onLook();
     if (input.hit('jump') || back) ui.onGo();
     else if ((ui.screen === 'end' || (ui.screen === 'title' && ui.saved)) && input.hit('use')) ui.onNew();
   } else if (input.hit('menu')) { input.clear(); ui.show('pause', game, input); }
-  ui.render(game, input);
+  ui.rich = rich; ui.render(game, input);
 }
 
 let acc = 0;
@@ -230,7 +236,7 @@ function draw(dt: number) {
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
   sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
-  post.composer.render(dt);
+  post.draw(dt, rich && game.room === 'hof');
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
 
@@ -253,7 +259,10 @@ let last = performance.now(), manual = false, slow = 16, tuned = performance.now
 function loop(now: number) {
   const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now;
   // Schafft die Grafikkarte keine 50 Bilder pro Sekunde, sinkt die Auflösung schrittweise
-  if (!manual && raw < 250) { slow = slow * 0.97 + raw * 0.03; if (slow > 20 && now - tuned > 2500 && quality > 0.5) { quality *= 0.85; tuned = now; slow = 16; resize(); } }
+  if (!manual && raw < 250) { slow = slow * 0.97 + raw * 0.03; if (slow > 20 && now - tuned > 2500 && (quality > 0.5 || (rich && !chosen))) {
+    // Reicht das nicht, gehen die teuren Effekte aus, außer man hat sie selbst eingeschaltet
+    if (rich && !chosen && quality < 0.75) rich = false; else if (quality > 0.5) quality *= 0.85;
+    tuned = now; slow = 16; resize(); } }
   if (!manual) frame(Math.max(dt, 0.001));
   requestAnimationFrame(loop);
 }

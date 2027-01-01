@@ -70,3 +70,5 @@ h1 { font-size: clamp(72px, 12vw, 168px); line-height: .8; font-weight: 400; let
 #msg b { font-weight: 400; color: var(--teal); margin-right: 12px; } #msg b.me { color: var(--amber); }
 #panel.intro { align-items: flex-end; justify-content: flex-end; }
 .skip { font: inherit; color: var(--dim); background: none; border: 0; cursor: pointer; padding: 26px 32px; min-height: 44px; text-shadow: 0 1px 3px #000; }
+.go.look { display: block; font-size: 24px; color: var(--dim); margin-top: 14px; }
+@media (max-height: 480px) { .go.look { display: inline-block; margin: 0 0 0 44px; } }

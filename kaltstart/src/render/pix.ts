@@ -152,12 +152,24 @@ export class Pix {
       }
     }, false);
   }
+  /** Rauheit (grün) und Metall (blau) je Pixel: Rost ist stumpf, blanke Kanten und abgewetzte Flecken glänzen */
+  private surface() {
+    const r = rng(this.w * 131 + this.h), gw = (this.w >> 3) + 2, blot = Array.from({ length: gw * ((this.h >> 3) + 2) }, () => r());
+    return this.tex(d => {
+      for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
+        const i = y * this.w + x, [a, , b] = [this.col[i * 3], 0, this.col[i * 3 + 2]], l = (a + this.col[i * 3 + 1] + b) / 765, rust = a > b * 1.4 && a - b > 16 ? 1 : 0;
+        const q = blot[(y >> 3) * gw + (x >> 3)] * 0.6 + blot[((y + 4) >> 3) * gw + ((x + 4) >> 3)] * 0.4;
+        d[i * 4 + 1] = 255 * (rust ? 1 : Math.min(1, Math.max(0.42, 0.62 + q * 0.36 - l * 0.35))); d[i * 4 + 2] = rust ? 70 : 255; d[i * 4 + 3] = 255;
+      }
+    }, false);
+  }
   /** Fertiges Material. `glow` schaltet die Leuchtpixel zu. */
   mat(o: { rough?: number; metal?: number; glow?: number; cut?: boolean; bump?: number; side?: THREE.Side } = {}) {
     const m = new THREE.MeshStandardMaterial({
       map: this.map(), normalMap: this.normal(o.bump ?? 0.8),
-      roughness: o.rough ?? 0.62, metalness: o.metal ?? 0.25, side: o.side ?? THREE.FrontSide,
+      roughness: Math.min(1, (o.rough ?? 0.62) * 1.3), metalness: o.metal ?? 0.25, side: o.side ?? THREE.FrontSide,
     });
+    m.roughnessMap = m.metalnessMap = this.surface();
     if (o.glow) { m.emissiveMap = this.emissive(); m.emissive.set(0xffffff); m.emissiveIntensity = o.glow; }
     if (o.cut) { m.alphaTest = 0.5; m.map!.minFilter = THREE.NearestFilter; m.map!.generateMipmaps = false; }
     m.userData.size = [this.w / PPM, this.h / PPM];

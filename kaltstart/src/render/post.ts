@@ -2,11 +2,15 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { FocusPass, ScenePass, makeSurroundings, mirror } from './depth';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
-export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera) {
+export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
   const c = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-  c.addPass(new RenderPass(scene, cam));
+  // Zwei Wege: einfach, oder mit Tiefe für Verdeckung, Spiegelung und Schärfe
+  const plain = new RenderPass(scene, cam), deep = new ScenePass(scene, cam), focus = new FocusPass(deep);
+  for (const p of [plain, deep, focus]) c.addPass(p);
+  scene.environment = makeSurroundings(r); scene.environmentIntensity = 0;
   c.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.75, 0.85));
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, t: { value: 0 }, fade: { value: 0 }, hit: { value: 0 }, res: { value: new THREE.Vector2(1, 1) } },
@@ -24,5 +28,11 @@ export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.
         gl_FragColor=vec4(c*(1.-fade),1.);}`,
   });
   c.addPass(grade);
-  return { composer: c, u: grade.uniforms };
+  /** `rich`: schöne Grafik in diesem Raum */
+  const draw = (dt: number, rich: boolean) => {
+    plain.enabled = !rich; deep.enabled = focus.enabled = rich; mirror.wet.value = rich ? 1 : 0;
+    // Nur für die Umgebung, nicht für die Figuren: die werden vorher einzeln gezeichnet
+    scene.environmentIntensity = rich ? 0.55 : 0; c.render(dt); scene.environmentIntensity = 0;
+  };
+  return { composer: c, u: grade.uniforms, draw };
 }

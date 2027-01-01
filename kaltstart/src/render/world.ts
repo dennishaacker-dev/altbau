@@ -8,6 +8,7 @@ import type { Fx } from './fx';
 import { LightPool } from './lights';
 import { Rooms } from './rooms';
 import { Roofs } from './roofs';
+import { makeWet, puddle } from './depth';
 import { Drift, DriftMesh, type Foot } from './drift';
 import { Tower } from './tower';
 import { Canyon } from './canyon';
@@ -103,7 +104,7 @@ export class World {
   private search: THREE.Mesh[] = [];
 
   constructor(readonly fx: Fx) {
-    const m = this.mats = makeMaterials(), s = this.scene, b = new Batch();
+    const m = this.mats = makeMaterials(); makeWet(m.floorTop); const s = this.scene, b = new Batch();
     s.add(fx.group);
     this.pool = new LightPool(s, 8, 3);
     s.fog = new THREE.FogExp2(0x2a1c18, 0.012);
@@ -229,7 +230,7 @@ export class World {
     this.roofs = new Roofs(this);
     // Loser Schnee auf dem Weg: Hof mit Lücken für Schacht und Kammer, Dächer bis zum Hochhaus
     const roof = D.blocks.map(([x0, x1, y]) => [x0, Math.min(x1, D.house), y] as [number, number, number]);
-    this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501), new Drift(roof, 26, 502)].map(d => new DriftMesh(d, m.snow, s));
+    this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501, Math.random, puddle), new Drift(roof, 26, 502)].map(d => new DriftMesh(d, m.snow, s));
     this.tower = new Tower(this);
     this.canyon = new Canyon(this, this.roofs);
   }
@@ -360,14 +361,15 @@ export class World {
     const centers: number[][] = [];
     for (let i = 0; i < 178; i++) centers.push([L.left + r() * (L.right - L.left), r() < 0.68 ? -1.75 + r() * 0.8 : 0.9 + r() * 1.1, 0.25 + r() * 0.8]);
     let k = 0;
-    while (k < n) {
+    for (let i = 0; i < n * 1.15 && k < n; i++) {
       const c = centers[r() * centers.length | 0], a = r() * 6.28, q = Math.pow(r(), 0.7) * c[2];
       const x = Math.round((c[0] + Math.cos(a) * q * 1.9) * PPM) / PPM, z = Math.min(2.05, c[1] + Math.sin(a) * q * 0.7);
       if ((x > L.pit.x0 - 0.1 && x < L.pit.x1 + 0.1) || (x > 18.8 && x < 28)) { c[0] = L.left + r() * (L.right - L.left); continue; }
+      if (puddle(x, z) > 0.4) continue;
       const s = (1 + (r() * 4 | 0)) / PPM;
       o.position.set(x, 0.01, z); o.scale.set(s * 1.5, (0.5 + r() * 1.8 * (1 - q / c[2])) / PPM * 2, s); o.updateMatrix(); mesh.setMatrixAt(k++, o.matrix);
     }
-    mesh.receiveShadow = true; this.scene.add(mesh);
+    mesh.count = k; mesh.receiveShadow = true; this.scene.add(mesh);
   }
 
   private sky() {

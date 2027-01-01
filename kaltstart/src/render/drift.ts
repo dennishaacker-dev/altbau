@@ -16,13 +16,14 @@ export class Drift {
   readonly x: Float32Array; readonly y: Float32Array; readonly z: Float32Array;
   private home: Float32Array; private v: Float32Array; private state: Uint8Array; private moved: Uint8Array; private ground: Float32Array; private field: Uint8Array;
 
-  constructor(private fields: Field[], perMetre: number, seed: number, private rnd: () => number = Math.random) {
+  constructor(private fields: Field[], perMetre: number, seed: number, private rnd: () => number = Math.random, wet: (x: number, z: number) => number = () => 0) {
     const r = rng(seed), pts: number[][] = [];
     fields.forEach(([x0, x1, y], f) => {
       const len = x1 - x0, heaps = Array.from({ length: Math.ceil(len * 1.1) }, () => [x0 + r() * len, -0.7 + r() * 1.6, 0.35 + r() * 0.75]);
       for (let i = 0; i < len * perMetre; i++) {
         const c = heaps[r() * heaps.length | 0], a = r() * 6.28, q = r() ** 0.7 * c[2], x = Math.round((c[0] + Math.cos(a) * q * 1.9) * PPM) / PPM;
-        if (x > x0 + 0.05 && x < x1 - 0.05) pts.push([x, y, Math.min(1.6, Math.max(-1, c[1] + Math.sin(a) * q * 0.6)), f]);
+        const z = Math.min(1.6, Math.max(-1, c[1] + Math.sin(a) * q * 0.6));
+        if (x > x0 + 0.05 && x < x1 - 0.05 && wet(x, z) < 0.4) pts.push([x, y, z, f]);
       }
     });
     const n = this.n = pts.length, f = () => new Float32Array(n);

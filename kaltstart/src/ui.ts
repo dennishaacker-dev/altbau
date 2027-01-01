@@ -17,7 +17,9 @@ export class Ui {
   saved = false;
   /** Laufender Funkspruch, geht vor Meldungen */
   radio: { who: string; text: string } | null = null;
-  onNew = () => {}; onSkip = () => {};
+  onNew = () => {}; onSkip = () => {}; onLook = () => {};
+  /** Schöne Grafik an? */
+  rich = true;
   onGo = () => {}; onPick = (_id: ImplantId) => {}; onLeave = () => {};
   private cache = new Map<string, string>();
   private denyT = 0;
@@ -41,8 +43,8 @@ export class Ui {
       const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">${s === 'title' ? 'Du lieferst Pakete aus. Für dieses hier jagt dich der ganze Sektor.' : `${ROOMS[g.room].name}. Gespeichert wird an Stationen und beim Raumwechsel.`}</p>${s === 'pause' ? drawMap(g) : ''}
         ${touch ? '<p class="sub hint">Links laufen, nach unten: ducken, nach oben: in Deckung. A springen, B rollen, X benutzen, Y schlagen, R schießen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
         <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken an/aus, Kante loslassen</span><kbd>${pad ? 'Stick ↑' : 'W'}</kbd><span>An Wänden in Deckung</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span>${g.cyber.owned.has('skin') ? `<kbd>${input.label('cloak')}</kbd><span>Tarnhaut</span>` : ''}</div>`}
-        <button class="go">${s === 'title' && !this.saved ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button>${s === 'title' && this.saved ? `<button class="go new">Neues Spiel${touch ? '' : `: ${input.label('use')}`}</button>` : ''}</div>`;
-      if (this.set('panel', html)) { this.bind('.go', () => this.onGo()); if (s === 'title' && this.saved) this.bind('.new', () => this.onNew()); }
+        <button class="go">${s === 'title' && !this.saved ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button>${s === 'title' && this.saved ? `<button class="go new">Neues Spiel${touch ? '' : `: ${input.label('use')}`}</button>` : ''}<button class="go look">Grafik: ${this.rich ? 'schön' : 'schnell'}${touch ? '' : ` (${input.label('melee')})`}</button></div>`;
+      if (this.set('panel', html)) { this.bind('.look', () => this.onLook()); this.bind('.go', () => this.onGo()); if (s === 'title' && this.saved) this.bind('.new', () => this.onNew()); }
     } else if (s === 'dock') {
       const c = g.cyber;
       const html = `<div class="box"><h2>Kalibrierung</h2>

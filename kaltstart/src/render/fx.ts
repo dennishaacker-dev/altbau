@@ -35,8 +35,9 @@ export class Fx {
     for (let i = 0; i < n; i++) { pos.set([r() * 30, r() * 16, i < 1500 ? -9 + r() * 14 : -1.5 + r() * 3], i * 3); rnd.set([r(), r(), r()], i * 3); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 3));
+    // Flocken schreiben Tiefe, damit sie vor der unscharfen Stadt scharf bleiben
     this.snow = new THREE.Points(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
+      transparent: true,
       uniforms: { t: this.time, gu: this.gust, tr: this.trail, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
       vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px,gu;uniform vec3 cam;uniform vec4 tr[16];varying float vA;varying vec3 vC;
         void main(){vec3 p=position;
@@ -53,7 +54,7 @@ export class Fx {
           float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);inside=max(inside,step(100.,p.x)*step(p.x,280.));inside=max(inside,step(391.,p.x)*step(-5.3,p.z));inside=max(inside,step(363.,p.x)*step(p.y,7.8)*step(-5.,p.z));
           vA=(.35+.5*rnd.y)*(1.-inside);
           vC=mix(vec3(1.3,.72,.42),vec3(.6,.95,1.05),smoothstep(4.,18.,p.x));}`,
-      fragmentShader: `varying float vA;varying vec3 vC;void main(){gl_FragColor=vec4(vC,vA);}`,
+      fragmentShader: `varying float vA;varying vec3 vC;void main(){if(vA<.05)discard;gl_FragColor=vec4(vC,vA);}`,
     }));
     this.snow.frustumCulled = false;
     this.group.add(this.snow);
@@ -61,7 +62,7 @@ export class Fx {
     const m = 260, bg = new THREE.BufferGeometry();
     for (const [k, s] of [['position', 3], ['col', 4]] as const) bg.setAttribute(k, new THREE.BufferAttribute(new Float32Array(m * s), s).setUsage(THREE.DynamicDrawUsage));
     this.burst = new THREE.Points(bg, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { px: { value: 100 } },
+      transparent: true, uniforms: { px: { value: 100 } },
       vertexShader: `attribute vec4 col;uniform float px;varying vec4 vC;void main(){vC=col;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=px/32.*1.6/-m.z;}`,
       fragmentShader: `varying vec4 vC;void main(){if(vC.a<.02)discard;gl_FragColor=vC;}`,
     }));
@@ -124,7 +125,7 @@ export class Fx {
     return m;
   }
 
-  private tracers = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), 24);
+  private tracers = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, transparent: true }), 24);
   private m4 = new THREE.Matrix4(); private tmp = new THREE.Object3D(); private tc = new THREE.Color();
   /** Leuchtspuren und Ziellinien der Wachen: [x, y, Winkel, Länge, Dicke, r, g, b] */
   lines(list: number[][]) {

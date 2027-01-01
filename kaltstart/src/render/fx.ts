@@ -109,6 +109,53 @@ export class Fx {
     return m;
   }
 
+  /**
+   * Dampfstrahl aus einer Bodendüse: schießt hoch, staut sich unter der Decke, reißt ab und löst sich auf.
+   * Gemalt wie Rauch, also deckend statt leuchtend, auf dem Pixelraster der Spielebene.
+   */
+  steam(x: number, top: number, left: THREE.Color, right: THREE.Color) {
+    const W = 5.6, m = new THREE.Mesh(new THREE.PlaneGeometry(W, top), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { t: this.time, x0: { value: x }, top: { value: top }, on: { value: -1 }, off: { value: 9 }, pre: { value: 0 }, cl: { value: left }, cr: { value: right } },
+      vertexShader: VERT,
+      fragmentShader: NOISE + /* glsl */`uniform float t,x0,top,on,off,pre;uniform vec3 cl,cr;varying vec2 vUv;varying vec3 vW;
+        // Dichte an einer Stelle: x ab Düse, y ab Boden
+        float dens(vec2 p){
+          float hot=step(0.,on),y=p.y,front=hot>.5?on*17.:99.,tail=hot>.5?-1.:off*6.-.4,age=hot>.5?0.:off;
+          // Strahl: schmal an der Düse, nach oben breiter und zerfranst
+          float wob=(vn(vec2(y*1.7-t*7.,x0))-.5)*.34*y/(1.+y*.5)*(1.+age*2.);
+          float w=.16+y*.19+age*.75,ax=abs(p.x+wob)/w;
+          float n=fbm(vec2(p.x*2.6+x0,y*1.5-t*mix(2.2,8.,hot))),jet=smoothstep(1.,.25,ax+(n-.5)*1.5);
+          jet*=smoothstep(front,front-.7,y)*smoothstep(tail,tail+1.1,y)*exp(-age*2.4);
+          // Stau unter der Decke: rollt nach beiden Seiten weg und sinkt langsam ab
+          float life=hot>.5?min(1.,max(0.,on*17.-top)*.06):1.,r=hot>.5?.5+on*1.25:min(2.6,2.1+off*.35);
+          float drop=top-y,n2=fbm(vec2(abs(p.x)*1.5-t*1.3,drop*2.2+t*.5+x0)+n*.6);
+          float roll=smoothstep(r,r*.35,abs(p.x)+(n2-.5)*1.3)*smoothstep(min(top*.5,.75+age*.5),.05,drop+(n2-.5)*.9)*life*exp(-age*1.1);
+          // leises Zischen als Vorwarnung
+          float puff=pre*smoothstep(.16,.02,abs(p.x+wob))*smoothstep(.75,.1,y+n*.5)*1.3;
+          return max(max(jet,roll*.9),puff);
+        }
+        void main(){vec2 p=floor(vec2(vW.x-x0,vW.y)*32.+.5)/32.;float d=dens(p);
+          #ifdef CORE
+          if(d<.5+off*1.4)discard;gl_FragColor=vec4(0.);return;
+          #endif
+          if(d<.02)discard;
+          // Licht von der Decke: wer oben weniger Dampf über sich hat, ist heller. Das gibt den Wolken Körper
+          float v=on>=0.?7.:2.,curl=fbm(vec2(p.x*4.2+x0,p.y*2.6-t*v)+vn(vec2(p.x*3.,p.y*2.-t*v*.8))*1.4);
+          float sh=clamp(.12+(d-dens(p+vec2(.07,.16)))*1.1+smoothstep(.25,.75,curl)*.8,0.,1.);
+          float e=smoothstep(.5,.4,abs(vUv.x-.5));
+          vec3 c=mix(vec3(.05,.068,.08),vec3(.34,.4,.43),sh)*(.75+.25*d);
+          // Lampen links und rechts färben die Flanken
+          float side=clamp(.5+p.x/(.5+p.y*.4),0.,1.);c+=(.25+.75*sh)*mix(cl*(1.-side*.6),cr*(.4+side*.6),side);
+          gl_FragColor=vec4(c,smoothstep(0.,.95,d)*.93*e);}`,
+    }));
+    m.position.set(x, top / 2, 0.55); m.renderOrder = 3; this.group.add(m);
+    // Der dichte Kern schreibt nur Tiefe: so legt sich der Nebel dahinter und nicht davor, und die Gefahr bleibt klar sichtbar
+    const c = m.material.clone(); c.uniforms = m.material.uniforms; c.defines = { CORE: 1 }; c.depthWrite = true; c.colorWrite = false;
+    const core = new THREE.Mesh(m.geometry, c); core.renderOrder = 4; m.add(core);
+    return m;
+  }
+
   /** Ziehender Nebel. `cold` blendet von Warm (links) nach Kalt (rechts). */
   mist(x: number, y: number, z: number, w: number, h: number, warm: number, cold: number, k: number, speed: number, scale = 0.22) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({

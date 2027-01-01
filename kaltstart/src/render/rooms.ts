@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { H, K, STEAM, steamAt } from '../sim/level';
+import { H, K, STEAM, steamAge, steamAt } from '../sim/level';
 import type { Game } from '../sim/game';
 import { PPM } from './pix';
 import { Batch, quad, type World } from './world';
@@ -23,11 +23,13 @@ export class Rooms {
     for (let x = 8.9; x < 12.2; x += 0.4) gb.box(x, -2.85, -4, x + 0.1, -2.6, 2, m.post);
     for (const z of [-3, -1, 1]) gb.box(8.8, -2.8, z, 12.2, -2.68, z + 0.12, m.post);
     gb.build(gg); this.grate = gg.children[0] as THREE.Mesh; s.add(gg);
+    // Farbe der nächsten Lampen auf einer Seite der Düse
+    const glow = (x: number, side: number) => { const c = new THREE.Color(0, 0, 0); for (const d of w.pool.defs) { const a = (d.x - x) * side; if (a > 0 && a < 8 && d.y < 4) c.add(new THREE.Color(d.color).multiplyScalar(d.k / (30 + a * a * 9))); } return c.multiplyScalar(0.42); };
     STEAM.forEach((q, i) => {
-      const top = q.x > K.crawl.x0 && q.x < K.crawl.x1 ? K.crawl.y : 3.2;
-      const jet = w.fx.beam([q.x - 0.16, 0], [q.x + 0.16, 0], [q.x - 0.75, top], [q.x + 0.75, top], 0.25, 0xc8ecf5, 1);
+      const top = q.x > K.crawl.x0 && q.x < K.crawl.x1 ? K.crawl.y : K.top;
+      const jet = w.fx.steam(q.x, top, glow(q.x, -1), glow(q.x, 1));
       this.jets.push({ m: jet, i });
-      w.pool.defs.push({ x: q.x, y: 0.5, z: 0.7, color: 0xff8a40, k: 9, dist: 4, on: () => this.heat[i] });
+      w.pool.defs.push({ x: q.x, y: 0.5, z: 0.7, color: 0xff8a40, k: 3.2, dist: 2.6, on: () => this.heat[i] });
     });
   }
   private heat = STEAM.map(() => 0);
@@ -112,7 +114,8 @@ export class Rooms {
     this.grate.visible = !g.open.has('grate');
     for (const { m, i } of this.jets) {
       const v = steamAt(STEAM[i], g.time); this.heat[i] += (v - this.heat[i]) * 0.3;
-      m.visible = this.heat[i] > 0.02; m.material.uniforms.c.value.setHex(0xc8ecf5).multiplyScalar(this.heat[i] * 0.95);
+      const [on, off] = steamAge(STEAM[i], g.time), u = m.material.uniforms; u.on.value = on; u.off.value = off; u.pre.value = v < 1 ? v * 3.3 : 0;
+      m.visible = on >= 0 || off < 3 || v > 0;
     }
   }
 }

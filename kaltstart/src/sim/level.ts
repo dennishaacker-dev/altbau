@@ -177,6 +177,9 @@ export function steamAt(s: Steam, t: number) {
   return c < s.on ? 1 : Math.max(0, 0.3 * (1 - (s.on + s.off - c) / 0.6));
 }
 
+/** Für die Darstellung: Sekunden seit dem Ausstoß (-1 = gerade keiner) und seit seinem Ende */
+export function steamAge(s: Steam, t: number): [on: number, off: number] { const c = (t + s.phase) % (s.on + s.off); return c < s.on ? [c, 0] : [-1, c - s.on]; }
+
 export const GUARDS: GuardSpec[] = [
   { kind: 'gun', a: 43.9, b: 49.2, lo: 42.7, hi: 50.1, y: 0 },
   { kind: 'gun', a: 51.6, b: 56, lo: 50.9, hi: 56.6, y: L.ramp.h },

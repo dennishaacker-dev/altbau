@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
-import { D, STEAM, steamAt } from '../sim/level';
+import { D, K, STEAM, steamAge } from '../sim/level';
 import type { Game } from '../sim/game';
 import type { LightPool } from './lights';
 import { DEPTH, VERT, type ScenePass } from './depth';
 import { rng } from './pix';
 
-const LIGHTS = 14, PUFFS = 8;
+const LIGHTS = 14, PUFFS = 12;
 /** Nebel je Raum: Dichte am Boden, Höhe in Metern, in der er dünn wird, wie weit er nach hinten reicht, Eigenfarbe (`warm`: links im Hof) und Böden [von, bis, Höhe] */
 type Ground = [number, number, number];
 const FLAT: Ground[] = [[-1e4, 1e4, 0]];
@@ -48,7 +48,11 @@ export class FogField {
     u.ln.value = n;
     // Dampf schiebt dichten Nebel nach, laufende Wachen reißen Lücken
     let p = 0; const puff = (x: number, y: number, size: number, k: number) => { if (p < PUFFS) u.pf.value[p++].set(x, y, size, k); };
-    for (const s of STEAM) if (Math.abs(s.x - camX) < 14) puff(s.x, 0.4, 1.5, Math.max(0, steamAt(s, g.time)) * 1.6);
+    for (const s of STEAM) if (Math.abs(s.x - camX) < 14) {
+      // Während des Ausstoßes wächst eine dichte Wolke, danach kriecht sie am Boden auseinander und verfliegt
+      const [on, off] = steamAge(s, g.time), a = on >= 0 ? Math.min(1, on / 0.5) : Math.exp(-off * 0.85), size = on >= 0 ? 0.7 + on * 0.8 : 1.7 + off * 0.75;
+      puff(s.x, 0.25, size, a * 2); if (s.x < K.crawl.x0 || s.x > K.crawl.x1) puff(s.x, K.top - 0.5 - off * 0.35, size * 0.9, a * 1.3);
+    }
     for (const q of g.guards) if (Math.abs(q.x - camX) < 14 && Math.abs(q.vx) > 0.3) puff(q.x - Math.sign(q.vx) * 0.35, q.y + 0.6, 0.75, -0.6);
     while (p < PUFFS) u.pf.value[p++].set(0, 0, 1, 0);
   }

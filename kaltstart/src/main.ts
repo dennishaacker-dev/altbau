@@ -1,0 +1,143 @@
+import './styles.css';
+import * as THREE from 'three';
+import { Sound } from './audio';
+import { Input } from './input';
+import { Character } from './render/character';
+import { Fx } from './render/fx';
+import { makePost } from './render/post';
+import { World } from './render/world';
+import { IMPLANTS } from './sim/cyberware';
+import { DT, Game } from './sim/game';
+import { L } from './sim/level';
+import { idle, type GameEvent } from './sim/player';
+import { Ui } from './ui';
+
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.setClearColor(0x000000, 1);
+
+const FOV = 28, DIST = 18.6;
+const cam = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 200);
+const fx = new Fx(), world = new World(fx), hero = new Character(world.scene);
+const post = makePost(renderer, world.scene, cam);
+const input = new Input(), ui = new Ui(), sound = new Sound();
+let game = new Game();
+
+let W = 1, H = 1, quality = 1;
+function resize() {
+  W = innerWidth; H = innerHeight;
+  // Auflösung auf etwa 1440p begrenzen, darüber sieht man bei Pixel-Art keinen Unterschied
+  const pr = Math.min(devicePixelRatio, 2, 1440 / H) * quality;
+  renderer.setPixelRatio(pr); renderer.setSize(W, H);
+  post.composer.setPixelRatio(pr); post.composer.setSize(W, H);
+  post.u.res.value.set(W * pr, H * pr);
+  cam.aspect = W / H;
+  cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const look = new THREE.Vector3(L.start.x + 3, 2.4, 0);
+let shake = 0, hit = 0, zoom = 1, time = 0;
+const WHITE = new THREE.Color(0.8, 0.9, 1), DUST = new THREE.Color(0.5, 0.36, 0.28), CYAN = new THREE.Color(0.6, 4, 4.4), SPARK = new THREE.Color(6, 2.6, 0.6);
+
+function onEvent(e: GameEvent) {
+  const p = game.player;
+  sound.play(e);
+  switch (e) {
+    case 'step': fx.emit(2, p.x, p.y, 0.2, -p.vx * 0.1, 0.4, 0.8, WHITE, 0.35); break;
+    case 'jump': case 'roll': fx.emit(7, p.x, p.y, 0.5, -p.vx * 0.15, 0.4, 1.6, DUST, 0.45); break;
+    case 'servo': fx.emit(46, p.x, p.y + 0.1, 0.45, 0, -2.5, 3.4, CYAN, 0.5, 4); shake = 0.09; input.rumble(0.3, 0.7, 160); break;
+    case 'land': fx.emit(9, p.x, p.y, 0.6, 0, 0.3, 2.2, WHITE, 0.45); input.rumble(0.1, 0.25, 70); break;
+    case 'hardland': fx.emit(26, p.x, p.y, 0.8, 0, 0.6, 4, WHITE, 0.6); shake = 0.2; input.rumble(0.8, 0.4, 180); break;
+    case 'force': input.rumble(0.35, 0.8, 900); break;
+    case 'forced': fx.emit(40, p.x + p.face * 0.6, p.y + 1, 0.8, -p.face, 1.5, 5, SPARK, 0.7); shake = 0.25; input.rumble(1, 0.6, 260); break;
+    case 'pickup': fx.emit(24, p.x, p.y + 1, 0.4, 0, 1, 3, CYAN, 0.6, 2); input.rumble(0.1, 0.5, 120); break;
+    case 'denied': case 'empty': ui.deny(); input.rumble(0.2, 0, 90); break;
+    case 'dock': ui.note = ''; ui.show('dock', game, input); break;
+    case 'exit': ui.show('end', game, input); break;
+    case 'respawn': hit = 1; break;
+  }
+}
+
+ui.onGo = () => {
+  sound.start(); input.clear();
+  if (ui.screen === 'end') { game = new Game(); look.set(L.start.x + 3, 2.4, 0); }
+  ui.show(null, game, input);
+};
+ui.onPick = id => {
+  const { r, name } = game.toggle(id);
+  sound.play(r === 'in' ? 'in' : r === 'out' ? 'out' : 'denied');
+  ui.note = r === 'load' ? `${name}: Belastung zu hoch. Bau erst ein anderes Modul aus.` : '';
+  if (r === 'in') { hit = 0.6; input.rumble(0.5, 0.5, 200); }
+};
+ui.onLeave = () => { game.undock(); ui.show(null, game, input); input.clear(); for (const id of game.cyber.installed) game.say(`${IMPLANTS[id].name}: ${IMPLANTS[id].use}.`, 6); };
+
+function menus() {
+  if (ui.screen === 'dock') {
+    if (input.hit('up') || input.hit('down')) { ui.sel = ui.sel === 'arm' ? 'legs' : 'arm'; ui.note = ''; sound.play('ui'); }
+    if (input.hit('jump') || input.hit('use')) ui.onPick(ui.sel);
+    if (input.hit('roll') || input.hit('menu')) ui.onLeave();
+  } else if (ui.screen) {
+    const back = ui.screen === 'pause' && input.hit('menu');
+    if (input.hit('jump') || back) ui.onGo();
+  } else if (input.hit('menu')) ui.show('pause', game, input);
+  ui.render(game, input);
+}
+
+let acc = 0;
+function simulate(dt: number) {
+  if (ui.screen) { input.clear(); acc = 0; if (ui.screen === 'dock') { game.player.prevX = game.player.x; } return; }
+  acc += dt;
+  let first = true;
+  while (acc >= DT) {
+    acc -= DT;
+    const i = input.intent();
+    if (!first) i.jumpPressed = i.rollPressed = i.usePressed = false;
+    first = false;
+    for (const e of [...game.step(i)]) onEvent(e);
+    if (ui.screen) { acc = 0; break; }
+  }
+}
+
+const v = new THREE.Vector3();
+function draw(dt: number) {
+  const p = game.player, k = ui.screen === null ? acc / DT : 1;
+  const rx = p.prevX + (p.x - p.prevX) * k, ry = p.prevY + (p.y - p.prevY) * k;
+  // Kamera: schaut in Laufrichtung voraus, folgt senkrecht träge
+  const narrow = Math.max(1, 1.45 / cam.aspect);
+  zoom += ((ui.screen === 'dock' ? 0.68 : 1) - zoom) * (1 - Math.exp(-3 * dt));
+  const half = Math.tan(FOV * Math.PI / 360) * DIST * narrow * cam.aspect;
+  let tx = rx + p.face * 1.3 + p.vx * 0.22, ty = Math.max(-0.4, ry) + 2.95;
+  if (ui.screen === 'dock') { tx = rx + half * 0.25; ty = ry + 1.25; }
+  else tx = Math.min(L.right - half + 1.5, Math.max(L.left + half - 2, tx));
+  look.x += (tx - look.x) * (1 - Math.exp(-2.8 * dt)); look.y += (ty - look.y) * (1 - Math.exp(-(p.vy < -8 ? 7 : 3.2) * dt));
+  shake *= Math.exp(-7 * dt); hit *= Math.exp(-4 * dt);
+  const sx = Math.sin(time * 71) * shake, sy = Math.cos(time * 83) * shake;
+  cam.position.set(look.x + sx, look.y + 0.95 + sy, DIST * zoom * narrow); cam.lookAt(look.x + sx, look.y + sy, 0);
+  cam.updateMatrixWorld();
+
+  world.update(game, dt, time);
+  hero.update(p, game.cyber, dt, time, renderer, rx, ry);
+  fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
+  post.u.t.value = time % 100; post.u.fade.value = game.fade; post.u.hit.value = hit;
+  post.composer.render(dt);
+  ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
+}
+
+function frame(dt: number) { time += dt; input.poll(); menus(); simulate(dt); draw(dt); }
+
+ui.show('title', game, input);
+let last = performance.now(), manual = false, slow = 16, tuned = performance.now() + 2000;
+function loop(now: number) {
+  const raw = now - last, dt = Math.min(0.05, raw / 1000); last = now;
+  // Schafft die Grafikkarte keine 50 Bilder pro Sekunde, sinkt die Auflösung schrittweise
+  if (!manual && raw < 250) { slow = slow * 0.97 + raw * 0.03; if (slow > 20 && now - tuned > 2500 && quality > 0.5) { quality *= 0.85; tuned = now; slow = 16; resize(); } }
+  if (!manual) frame(Math.max(dt, 0.001));
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Haken für automatische Tests und Bildschirmfotos (scripts/shoot.cjs)
+Object.assign(window, { __r: renderer, __ks: { get game() { return game; }, ui, input, idle, hero, world, cam, look, manual(b: boolean) { manual = b; }, frame, onEvent } });

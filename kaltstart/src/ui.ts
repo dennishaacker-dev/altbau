@@ -1,0 +1,66 @@
+import { IMPLANTS, SLOTS, type ImplantId } from './sim/cyberware';
+import type { Find, Game } from './sim/game';
+import type { Input } from './input';
+
+const $ = (id: string) => document.getElementById(id)!;
+const FINDS: [Find, string][] = [['shard', 'Datensplitter'], ['chip', 'Neuralchip'], ['core', 'Prototyp-Kern']];
+export type Screen = 'title' | 'pause' | 'dock' | 'end' | null;
+
+export class Ui {
+  screen: Screen = null;
+  sel: ImplantId = 'arm';
+  note = '';
+  onGo = () => {}; onPick = (_id: ImplantId) => {}; onLeave = () => {};
+  private cache = new Map<string, string>();
+  private denyT = 0;
+
+  /** DOM nur anfassen, wenn sich etwas geändert hat */
+  private set(id: string, html: string) { if (this.cache.get(id) !== html) { this.cache.set(id, html); $(id).innerHTML = html; return true; } return false; }
+
+  deny() { this.denyT = 0.4; }
+
+  show(s: Screen, g: Game, input: Input) { this.screen = s; this.render(g, input); }
+
+  render(g: Game, input: Input) {
+    const p = $('panel'), s = this.screen;
+    p.className = s ? `on ${s === 'pause' ? 'title' : s}` : '';
+    $('hud').style.opacity = s === 'title' || s === 'end' ? '0' : '1';
+    if (!s) { this.set('panel', ''); return; }
+    const k = (b: Parameters<Input['label']>[0]) => `<kbd>${input.label(b)}</kbd>`, pad = input.device === 'pad';
+    if (s === 'title' || s === 'pause') {
+      const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">Sektor 7, Wartungshof. Finde einen Weg zum Aufzug.</p>
+        <div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
+        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken, loslassen</span><kbd>${input.label('use')}</kbd><span>Benutzen</span></div>
+        <button class="go">${s === 'title' ? 'Starten' : 'Weiter'}: ${input.label('jump')}</button></div>`;
+      if (this.set('panel', html)) this.bind('.go', () => this.onGo());
+    } else if (s === 'dock') {
+      const c = g.cyber;
+      const html = `<div class="box"><h2>Kalibrierung</h2>
+        <div class="load"><span>Belastung ${c.load} von ${c.capacity}</span><div>${Array.from({ length: c.capacity }, (_, i) => `<i class="${i < c.load ? 'f' : ''}"></i>`).join('')}</div></div>
+        ${SLOTS.map(sl => {
+          const im = Object.values(IMPLANTS).find(i => i.slot === sl.id);
+          return im ? `<button class="slot ${im.id === this.sel ? 'sel' : ''}" data-id="${im.id}"><span class="s">${sl.name}</span><span>${im.name}</span><span class="${c.has(im.id) ? 'on' : 's'}">${c.has(im.id) ? 'aktiv' : `Last ${im.load}`}</span><p>${im.text}<br>${im.use}, ${im.cost} Energie</p></button>`
+            : `<div class="slot empty"><span>${sl.name}</span><span>kein Modul</span></div>`;
+        }).join('')}
+        <p class="note">${this.note}</p><p class="foot">${k('jump')}ein- oder ausbauen &nbsp; ${k('roll')}fertig</p></div>`;
+      if (this.set('panel', html)) document.querySelectorAll<HTMLElement>('.slot[data-id]').forEach(e => e.onclick = () => { this.sel = e.dataset.id as ImplantId; this.onPick(this.sel); });
+    } else {
+      const m = Math.floor(g.time / 60), sec = Math.floor(g.time % 60).toString().padStart(2, '0');
+      const html = `<div class="box"><h2>Wartungshof verlassen</h2><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
+        <button class="go">Noch einmal: ${input.label('jump')}</button></div>`;
+      if (this.set('panel', html)) this.bind('.go', () => this.onGo());
+    }
+  }
+  private bind(q: string, f: () => void) { document.querySelector<HTMLElement>(q)!.onclick = f; }
+
+  hud(g: Game, input: Input, dt: number, place: (x: number, y: number) => [number, number]) {
+    const c = g.cyber;
+    this.denyT -= dt; $('hud').classList.toggle('deny', this.denyT > 0);
+    this.set('cells', c.installed.size ? Array.from({ length: c.energyMax }, (_, i) => { const v = Math.min(1, Math.max(0, c.energy - i)); return `<div class="cell ${v < 1 ? 'part' : ''}"><i style="width:${Math.round(v * 15) / 15 * 100}%"></i></div>`; }).join('') : '');
+    this.set('mods', [...c.installed].map(id => `<span class="${id}">${IMPLANTS[id].name}</span>`).join(' + '));
+    const p = this.screen ? null : g.prompt, el = $('prompt');
+    el.style.display = p ? 'block' : 'none';
+    if (p) { this.set('prompt', (p.ok ? `<kbd>${input.label('use')}</kbd>` : '') + p.text); el.className = p.ok ? '' : 'no'; const [x, y] = place(p.x, p.y); el.style.left = `${x}px`; el.style.top = `${y}px`; }
+    const on = g.messageT > 0 && !this.screen; $('msg').style.opacity = on ? '1' : '0'; if (on) this.set('msg', g.message);
+  }
+}

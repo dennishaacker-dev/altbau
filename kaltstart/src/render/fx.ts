@@ -1,0 +1,133 @@
+import * as THREE from 'three';
+import { rng } from './pix';
+
+const NOISE = /* glsl */`
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.;a*=.5;}return s;}`;
+const VERT = /* glsl */`varying vec2 vUv;varying vec3 vW;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+
+export class Fx {
+  time = { value: 0 };
+  group = new THREE.Group();
+  private snow: THREE.Points;
+  private burst: THREE.Points;
+  private parts: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; c: THREE.Color; g: number }[] = [];
+  private glowTex: THREE.Texture;
+
+  constructor() {
+    this.glowTex = this.radial();
+    // Schnee
+    const n = 1500, r = rng(5), pos = new Float32Array(n * 3), rnd = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos.set([r() * 30, r() * 16, -9 + r() * 14], i * 3); rnd.set([r(), r(), r()], i * 3); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 3));
+    this.snow = new THREE.Points(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { t: this.time, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
+      vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px;uniform vec3 cam;varying float vA;varying vec3 vC;
+        void main(){vec3 p=position;
+          p.x+=-t*(1.2+rnd.x*1.6)+sin(t*.9+rnd.y*40.)*.35;p.y-=t*(.9+rnd.z*1.1);
+          p.x=cam.x-15.+mod(p.x-cam.x,30.);p.y=cam.y-8.+mod(p.y-cam.y,16.);
+          vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;
+          gl_PointSize=max(1.5,px*(rnd.x>.85?2.:1.)/32.*1.1/-m.z);
+          // in der überdachten Kammer schneit es nicht
+          float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);
+          vA=(.35+.5*rnd.y)*(1.-inside);
+          vC=mix(vec3(1.3,.72,.42),vec3(.6,.95,1.05),smoothstep(4.,18.,p.x));}`,
+      fragmentShader: `varying float vA;varying vec3 vC;void main(){gl_FragColor=vec4(vC,vA);}`,
+    }));
+    this.snow.frustumCulled = false;
+    this.group.add(this.snow);
+
+    const m = 260, bg = new THREE.BufferGeometry();
+    for (const [k, s] of [['position', 3], ['col', 4]] as const) bg.setAttribute(k, new THREE.BufferAttribute(new Float32Array(m * s), s).setUsage(THREE.DynamicDrawUsage));
+    this.burst = new THREE.Points(bg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { px: { value: 100 } },
+      vertexShader: `attribute vec4 col;uniform float px;varying vec4 vC;void main(){vC=col;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=px/32.*1.6/-m.z;}`,
+      fragmentShader: `varying vec4 vC;void main(){if(vC.a<.02)discard;gl_FragColor=vC;}`,
+    }));
+    this.burst.frustumCulled = false;
+    this.group.add(this.burst);
+  }
+
+  private radial() {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.2, 'rgba(255,255,255,.42)'); g.addColorStop(0.5, 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }
+
+  halo(x: number, y: number, z: number, size: number, color: number, k = 1) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: new THREE.Color(color).multiplyScalar(k), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    s.position.set(x, y, z); s.scale.setScalar(size);
+    this.group.add(s);
+    return s;
+  }
+
+  /** Lichtschacht: Viereck aus vier Punkten, a/b oben (hell), c/d unten (ausklingend). */
+  beam(a: number[], b: number[], c: number[], d: number[], z: number, color: number, k: number, hardLeft = 0.25, hardRight = 0.25) {
+    const g = new THREE.BufferGeometry(), N = 12, p: number[] = [], uv: number[] = [], ix: number[] = [];
+    for (let v = 0; v <= N; v++) for (let u = 0; u <= N; u++) {
+      const s = u / N, t = v / N;
+      const L = [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t], R = [b[0] + (d[0] - b[0]) * t, b[1] + (d[1] - b[1]) * t];
+      p.push(L[0] + (R[0] - L[0]) * s, L[1] + (R[1] - L[1]) * s, z); uv.push(s, t);
+      if (u < N && v < N) { const q = v * (N + 1) + u; ix.push(q, q + N + 1, q + 1, q + 1, q + N + 1, q + N + 2); }
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { t: this.time, c: { value: new THREE.Color(color).multiplyScalar(k) }, hl: { value: hardLeft }, hr: { value: hardRight } },
+      vertexShader: VERT,
+      fragmentShader: NOISE + /* glsl */`uniform float t,hl,hr;uniform vec3 c;varying vec2 vUv;varying vec3 vW;
+        void main(){float e=smoothstep(0.,hl,vUv.x)*smoothstep(0.,hr,1.-vUv.x);
+          float n=.55+.75*fbm(vW.xy*.5+vec2(t*.12,t*.05));
+          float f=pow(1.-vUv.y,.9)*smoothstep(0.,.06,vUv.y);
+          gl_FragColor=vec4(c*e*n*f,1.);}`,
+    }));
+    this.group.add(m);
+    return m;
+  }
+
+  /** Ziehender Nebel. `cold` blendet von Warm (links) nach Kalt (rechts). */
+  mist(x: number, y: number, z: number, w: number, h: number, warm: number, cold: number, k: number, speed: number, scale = 0.22) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { t: this.time, a: { value: new THREE.Color(warm) }, b: { value: new THREE.Color(cold) }, k: { value: k }, v: { value: speed }, s: { value: scale } },
+      vertexShader: VERT,
+      fragmentShader: NOISE + /* glsl */`uniform float t,k,v,s;uniform vec3 a,b;varying vec2 vUv;varying vec3 vW;
+        void main(){vec2 q=vW.xy*s*vec2(1.,1.9);float n=fbm(q+vec2(t*v,0.)+fbm(q*1.7-vec2(t*v*.6,0.)));
+          float e=smoothstep(0.,.45,vUv.y)*smoothstep(0.,.5,1.-vUv.y)*smoothstep(0.,.06,vUv.x)*smoothstep(0.,.06,1.-vUv.x);
+          gl_FragColor=vec4(mix(a,b,smoothstep(6.,17.,vW.x)),e*smoothstep(.28,.95,n)*k);}`,
+    }));
+    m.position.set(x, y, z);
+    this.group.add(m);
+    return m;
+  }
+
+  emit(n: number, x: number, y: number, spread: number, vx: number, vy: number, rnd: number, color: THREE.Color, life: number, g = 9) {
+    for (let i = 0; i < n && this.parts.length < 260; i++) {
+      const q = () => Math.random() - 0.5;
+      this.parts.push({ x: x + q() * spread, y: y + Math.random() * 0.1, z: 0.1 + q() * 0.5, vx: vx + q() * rnd, vy: vy + Math.random() * rnd * 0.6, vz: q() * rnd * 0.4, life, max: life * (0.6 + Math.random() * 0.6), c: color, g });
+    }
+  }
+
+  update(dt: number, cam: THREE.Camera, pxPerUnitAt1: number) {
+    this.time.value += dt;
+    const su = (this.snow.material as THREE.ShaderMaterial).uniforms;
+    su.cam.value.copy(cam.position); su.px.value = pxPerUnitAt1;
+    (this.burst.material as THREE.ShaderMaterial).uniforms.px.value = pxPerUnitAt1;
+    const P = this.burst.geometry.attributes.position, C = this.burst.geometry.attributes.col;
+    this.parts = this.parts.filter(p => (p.life -= dt) > 0);
+    for (let i = 0; i < P.count; i++) {
+      const p = this.parts[i];
+      if (!p) { C.setW(i, 0); continue; }
+      p.vy -= p.g * dt; p.vx *= 1 - dt * 1.5; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      P.setXYZ(i, Math.round(p.x * 32) / 32, Math.round(p.y * 32) / 32, p.z);
+      C.setXYZW(i, p.c.r, p.c.g, p.c.b, Math.min(1, p.life / p.max * 1.6));
+    }
+    P.needsUpdate = C.needsUpdate = true;
+  }
+}

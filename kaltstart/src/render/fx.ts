@@ -13,6 +13,15 @@ export class Fx {
   /** Vom Wind zurückgelegter Weg der Flocken */
   gust = { value: 0 };
   group = new THREE.Group();
+  /** Sog hinter der Figur: Spur aus Orten (xy) und Geschwindigkeit mal Stärke (zw) */
+  private trail = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -99, 0, 0)) };
+  private wakes = Array.from({ length: 16 }, () => ({ vx: 0, vy: 0, age: 9 })); private wakeAt = 0; private wakeT = 0;
+  wake(dt: number, x: number, y: number, vx: number, vy: number) {
+    const LIFE = 1.5, n = this.wakes.length; this.wakeT += dt;
+    if (this.wakeT >= LIFE / n) { this.wakeT = 0; const i = this.wakeAt = (this.wakeAt + 1) % n; this.trail.value[i].set(x, y, 0, 0); this.wakes[i] = { vx, vy: vy * 0.6, age: 0 }; }
+    // schwillt sanft an und klingt aus, damit keine Flocke springt
+    this.wakes.forEach((w, i) => { w.age += dt; const k = w.age >= LIFE ? 0 : (1 - w.age / LIFE) ** 2 * (1 - Math.exp(-w.age * 11)); this.trail.value[i].z = w.vx * k; this.trail.value[i].w = w.vy * k; });
+  }
   private snow: THREE.Points;
   private burst: THREE.Points;
   private parts: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; c: THREE.Color; g: number }[] = [];
@@ -21,17 +30,23 @@ export class Fx {
   constructor() {
     this.glowTex = this.radial();
     // Schnee
-    const n = 1500, r = rng(5), pos = new Float32Array(n * 3), rnd = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { pos.set([r() * 30, r() * 16, -9 + r() * 14], i * 3); rnd.set([r(), r(), r()], i * 3); }
+    // die letzten 420 fallen auf Höhe der Figur, damit man den Sog sieht
+    const n = 1920, r = rng(5), pos = new Float32Array(n * 3), rnd = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { pos.set([r() * 30, r() * 16, i < 1500 ? -9 + r() * 14 : -1.5 + r() * 3], i * 3); rnd.set([r(), r(), r()], i * 3); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 3));
     this.snow = new THREE.Points(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { t: this.time, gu: this.gust, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
-      vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px,gu;uniform vec3 cam;varying float vA;varying vec3 vC;
+      uniforms: { t: this.time, gu: this.gust, tr: this.trail, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
+      vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px,gu;uniform vec3 cam;uniform vec4 tr[16];varying float vA;varying vec3 vC;
         void main(){vec3 p=position;
           p.x+=-t*(1.2+rnd.x*1.6)+sin(t*.9+rnd.y*40.)*.35+gu*(.7+rnd.y*.6);p.y-=t*(.9+rnd.z*1.1);
           p.x=cam.x-15.+mod(p.x-cam.x,30.);p.y=cam.y-8.+mod(p.y-cam.y,16.);
+          // Sog: in der Spur mitgerissen, daneben zurückströmend, dazu kleine Wirbel
+          vec2 sw=vec2(0.);float zf=exp(-p.z*p.z*.2);
+          for(int i=0;i<16;i++){vec2 d=p.xy-tr[i].xy,v=tr[i].zw;float q=dot(d,d),w=exp(-q*1.1)*zf;
+            sw+=w*(v*(1.-.9*q)*.1+length(v)*.075*vec2(sin(rnd.x*40.+t*5.),cos(rnd.y*40.+t*6.)+.5));}
+          p.xy+=sw;
           vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;
           gl_PointSize=max(1.5,px*(rnd.x>.85?2.:1.)/32.*1.1/-m.z);
           // in der überdachten Kammer schneit es nicht

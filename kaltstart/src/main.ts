@@ -60,10 +60,10 @@ function onEvent(e: GameEvent) {
   const p = game.player;
   sound.play(e);
   switch (e) {
-    case 'step': fx.emit(2, p.x, p.y, 0.2, -p.vx * 0.1, 0.4, 0.8, WHITE, 0.35); break;
-    case 'jump': case 'roll': fx.emit(7, p.x, p.y, 0.5, -p.vx * 0.15, 0.4, 1.6, DUST, 0.45); break;
+    case 'step': { const s = world.snowy(p.x, p.y); fx.emit(s ? 7 : 2, p.x, p.y, s ? 0.35 : 0.2, s ? p.vx * 0.12 : -p.vx * 0.1, s ? 0.7 : 0.4, s ? 1.5 : 0.8, WHITE, s ? 0.5 : 0.35, s ? 5 : 9); break; }
+    case 'jump': case 'roll': { const s = world.snowy(p.x, p.y); fx.emit(s ? 16 : 7, p.x, p.y, 0.5, -p.vx * 0.15, s ? 0.8 : 0.4, s ? 2.4 : 1.6, s ? WHITE : DUST, 0.5, s ? 6 : 9); break; }
     case 'servo': fx.emit(46, p.x, p.y + 0.1, 0.45, 0, -2.5, 3.4, CYAN, 0.5, 4); shake = 0.09; input.rumble(0.3, 0.7, 160); break;
-    case 'land': fx.emit(9, p.x, p.y, 0.6, 0, 0.3, 2.2, WHITE, 0.45); input.rumble(0.1, 0.25, 70); break;
+    case 'land': fx.emit(world.snowy(p.x, p.y) ? 22 : 9, p.x, p.y, 0.6, 0, 0.5, 2.8, WHITE, 0.5, 7); input.rumble(0.1, 0.25, 70); break;
     case 'slam': shake = 0.28; input.rumble(1, 0.6, 260); break;
     case 'hardland': fx.emit(26, p.x, p.y, 0.8, 0, 0.6, 4, WHITE, 0.6); shake = 0.2; input.rumble(0.8, 0.4, 180); break;
     case 'force': input.rumble(0.35, 0.8, 900); break;

@@ -8,6 +8,7 @@ import type { Fx } from './fx';
 import { LightPool } from './lights';
 import { Rooms } from './rooms';
 import { Roofs } from './roofs';
+import { Drift, DriftMesh, type Foot } from './drift';
 import { Tower } from './tower';
 import { Canyon } from './canyon';
 import type { Intro } from '../intro';
@@ -89,6 +90,7 @@ export class World {
   private rooms: Rooms;
   private roofs: Roofs;
   private tower: Tower;
+  private drifts: DriftMesh[]; private wasAir = false;
   private canyon: Canyon;
   /** Verschiebung der fernen Stadt, solange die Schlucht vorbeizieht */
   private drift = { value: 0 };
@@ -225,6 +227,9 @@ export class World {
     const far = new Batch(); for (const q of L.walls) if (q.x0 > 100) this.wall(far, q); far.build(s);
     this.rooms = new Rooms(this);
     this.roofs = new Roofs(this);
+    // Loser Schnee auf dem Weg: Hof mit Lücken für Schacht und Kammer, Dächer bis zum Hochhaus
+    const roof = D.blocks.map(([x0, x1, y]) => [x0, Math.min(x1, D.house), y] as [number, number, number]);
+    this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501), new Drift(roof, 26, 502)].map(d => new DriftMesh(d, m.snow, s));
     this.tower = new Tower(this);
     this.canyon = new Canyon(this, this.roofs);
   }
@@ -338,6 +343,16 @@ export class World {
       if (h && r() < fill) b.box(x, y, z0, x + w, y + h / PPM, z1 + (r() * 3 | 0) / PPM, this.mats.snow);
       x += w;
     }
+  }
+
+  /** Liegt an dieser Stelle loser Schnee? */
+  snowy(x: number, y: number) { return this.drifts.some(q => q.d.on(x, y)); }
+  private tread(g: Game, dt: number, camX: number) {
+    const p = g.player, air = p.state === 'air', feet: Foot[] = [{ x: p.x, y: p.y, z: p.z, vx: p.vx, state: p.state, slam: this.wasAir && !air && p.grounded }];
+    this.wasAir = air;
+    for (const q of g.guards) if (q.alive && Math.abs(q.x - camX) < 14) feet.push(q);
+    for (const q of this.drifts) q.update(dt, feet, camX);
+    this.fx.wake(dt, p.x, p.y + p.h * 0.5, p.vx, p.vy);
   }
 
   private snowClumps() {
@@ -500,7 +515,7 @@ export class World {
     const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95, turm: 0.62 }[room];
     for (const [l, k] of this.front) l.intensity = k * dim;
     (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : room === 'dach' ? 0x1d2226 : 0x12262b);
-    this.rooms.update(g, t); this.roofs.update(g, dt, t); this.tower.update(g, t);
+    this.rooms.update(g, t); this.roofs.update(g, dt, t); this.tower.update(g, t); this.tread(g, dt, camX);
     this.fx.gust.value -= dt * g.wind * 13;
     const k = g.doorOpen, lift = g.player.state === 'force' ? Math.max(0, (k - 0.25) / 0.75) : k;
     this.shutter.position.y = L.wall.door / 2 + lift * lift * 1.95 + (k > 0 && k < 1 ? Math.sin(t * 90) * 0.008 : 0);

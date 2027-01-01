@@ -116,9 +116,9 @@ export class Fx {
   steam(x: number, top: number, left: THREE.Color, right: THREE.Color) {
     const W = 5.6, m = new THREE.Mesh(new THREE.PlaneGeometry(W, top), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { t: this.time, x0: { value: x }, top: { value: top }, on: { value: -1 }, off: { value: 9 }, pre: { value: 0 }, cl: { value: left }, cr: { value: right } },
+      uniforms: { t: this.time, x0: { value: x }, top: { value: top }, on: { value: -1 }, off: { value: 9 }, pre: { value: 0 }, cl: { value: left }, cr: { value: right }, tr: this.trail },
       vertexShader: VERT,
-      fragmentShader: NOISE + /* glsl */`uniform float t,x0,top,on,off,pre;uniform vec3 cl,cr;varying vec2 vUv;varying vec3 vW;
+      fragmentShader: NOISE + /* glsl */`uniform float t,x0,top,on,off,pre;uniform vec3 cl,cr;uniform vec4 tr[16];varying vec2 vUv;varying vec3 vW;float gap=0.,rim=0.;
         // Dichte an einer Stelle: x ab Düse, y ab Boden
         float dens(vec2 p){
           float hot=step(0.,on),y=p.y,front=hot>.5?on*17.:99.,tail=hot>.5?-1.:off*6.-.4,age=hot>.5?0.:off;
@@ -131,13 +131,22 @@ export class Fx {
           float life=hot>.5?min(1.,max(0.,on*17.-top)*.06):1.,r=hot>.5?.5+on*1.25:min(2.6,2.1+off*.35);
           float drop=top-y,n2=fbm(vec2(abs(p.x)*1.5-t*1.3,drop*2.2+t*.5+x0)+n*.6);
           float roll=smoothstep(r,r*.35,abs(p.x)+(n2-.5)*1.3)*smoothstep(min(top*.5,.75+age*.5),.05,drop+(n2-.5)*.9)*life*exp(-age*1.1);
+          // Reste: dünne Schwaden auf Körperhöhe, die auseinandertreiben
+          float rest=0.;if(hot<.5&&off<2.6){float rr=.45+off*.85;rest=smoothstep(.34,.66,fbm(vec2(p.x*1.5+x0,y*1.9-off*.9)+n*.5))*exp(-p.x*p.x/(rr*rr))*smoothstep(3.,1.4,y)*smoothstep(0.,.2,off)*smoothstep(2.6,.9,off)*.8;}
           // leises Zischen als Vorwarnung
           float puff=pre*smoothstep(.16,.02,abs(p.x+wob))*smoothstep(.75,.1,y+n*.5)*1.3;
-          return max(max(jet,roll*.9),puff);
+          return max(max(max(jet,roll*.9),rest)*(1.-gap)*(1.+rim),puff);
         }
-        void main(){vec2 p=floor(vec2(vW.x-x0,vW.y)*32.+.5)/32.;float d=dens(p);
+        void main(){vec2 p=floor(vec2(vW.x-x0,vW.y)*32.+.5)/32.;
+          // Die Figur drückt den Dampf beiseite und zieht ihn in Wirbeln mit. Der heiße Strahl gibt nur wenig nach, er bleibt gefährlich
+          vec2 sw=vec2(0.);float give=on>=0.?.3:1.;
+          for(int i=0;i<16;i++){vec2 d=p+vec2(x0,0.)-tr[i].xy,v=tr[i].zw;float s=length(v),w=exp(-dot(d*vec2(1.,.75),d*vec2(1.,.75))*2.4)*min(1.,s*.35);
+            gap=max(gap,w);sw+=w*(v*.1+vec2(-d.y,d.x)*s*.26);}
+          // Verdrängter Dampf sammelt sich am Rand der Lücke
+          rim=on>=0.?0.:smoothstep(.02,.2,gap)*smoothstep(.55,.25,gap)*.9;gap=on>=0.?0.:smoothstep(.2,.75,gap)*.92;p-=sw*give;
+          float d=dens(p);
           #ifdef CORE
-          if(d<.5+off*1.4)discard;gl_FragColor=vec4(0.);return;
+          if(d<mix(.5,.42,smoothstep(0.,.3,off)))discard;gl_FragColor=vec4(0.);return;
           #endif
           if(d<.02)discard;
           // Licht von der Decke: wer oben weniger Dampf über sich hat, ist heller. Das gibt den Wolken Körper

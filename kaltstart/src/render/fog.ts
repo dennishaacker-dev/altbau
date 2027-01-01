@@ -88,8 +88,8 @@ export class FogPass extends Pass {
           vec2 q=vec2(p.x-sw.x*2.+p.z*.2,p.y*1.9-sw.y*2.+p.z*.3);
           float f=n(q*.6+vec2(t*.2,-t*.05))*.55+n(q*1.5+vec2(-t*.3,t*.1))*.3+n(q*3.7+vec2(t*.45,-t*.2))*.15;
           float y=max(0.,p.y-fl),k=exp(-y/top)*smoothstep(.36,.68,f)*2.6+.05*exp(-y*.4);
-          k*=1.-.85*gap*smoothstep(2.6,.6,abs(p.z));
           for(int e=0;e<${PUFFS};e++){if(pf[e].w==0.)continue;vec2 d=(p.xy-pf[e].xy)/pf[e].z;float w=exp(-dot(d,d)-p.z*p.z*.25)*pf[e].w;k+=w>0.?w*(.35+f*.65):k*w;}
+          k*=(1.+.7*smoothstep(.02,.2,gap)*smoothstep(.55,.25,gap))*(1.-.85*gap*smoothstep(2.6,.6,abs(p.z)));
           // vor der Figur dünner, damit Beine und Boden lesbar bleiben
           k*=dens*mix(1.,.45,smoothstep(-.2,.5,p.z));
           vec3 c=air;

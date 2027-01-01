@@ -44,6 +44,7 @@ Kartenentwurf: `design/karte.html`, dazu `node design/karte-pruefen.mjs` (sucht 
 - Neuer Raum: Maße und Kollision in `src/sim/level.ts` (`ROOMS`, `WAYS`, `makeSolids`), Aussehen in `src/render/rooms.ts` und `roofs.ts`, Kartenfeld in `src/map.ts`.
 - Übergänge (`WAYS`): gehend, aus dem Schacht kletternd oder fallend. Geöffnetes bleibt offen (`Game.open`).
 - Gespeichert wird an Stationen, beim Raumwechsel und bei Funden, im Browser unter `kaltstart-1`.
+- Anfangsszene: `src/intro.ts` enthält Zeiten (`CUE`), Funksprüche (`RADIO`) und Kamerafahrt (`shot`), `src/render/canyon.ts` die Schlucht. Sie läuft nur bei einem neuen Spiel und lässt sich überspringen.
 - Böen auf den Dächern: `windAt`. Lichtschranken: `GATES`, wer sichtbar hineinläuft, löst Alarm und ein Schott aus.
 - Dampfdüsen: `STEAM`, Takt über `steamAt`.
 

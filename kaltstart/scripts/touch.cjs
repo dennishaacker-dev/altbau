@@ -11,7 +11,9 @@ const check = async (b, name, w, h) => {
   const mid = s => p.$eval(s, e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
   await fit('#panel h1, #panel .go'); await p.screenshot({ path: `${out}/touch-${name}-title.png` });
-  await p.tap('.go'); await f(2); ok(await st('__ks.ui.screen===null'), 'Start angetippt'); await fit('#touch button');
+  await p.tap('.go'); await f(45); ok(await st('__ks.ui.screen==="intro"'), 'Anfangsszene läuft'); await fit('.skip, #msg'); await p.screenshot({ path: `${out}/touch-${name}-intro.png` });
+  await p.tap('.skip'); await f(2); ok(await st('__ks.ui.screen===null'), 'Übersprungen'); await fit('#touch button');
+  await st('(()=>{const q=__ks.game.player;q.x=q.prevX=-17.5;q.y=q.prevY=0})()');
   const a = { ...await mid('#ring'), id: 1 }, j = { ...await mid('[data-b=jump]'), id: 2 }, x0 = await st('__ks.game.player.x');
   await send('touchStart', [a]); const a2 = { ...a, x: a.x + 50 }; await send('touchMove', [a2]); await f(10);
   ok(await st('__ks.game.player.x') > x0 + 0.8, 'Stick läuft');

@@ -7,7 +7,7 @@ import { drawMap } from './map';
 
 const $ = (id: string) => document.getElementById(id)!;
 const FINDS: [Find, string][] = [['shard', 'Datensplitter'], ['chip', 'Neuralchip'], ['cell', 'Energiezelle'], ['servos', 'Beinservos'], ['shard2', 'Fahndungsbefehl'], ['shard3', 'Lieferschein'], ['skin', 'Tarnhaut'], ['shard4', 'Signalprotokoll']];
-export type Screen = 'title' | 'pause' | 'dock' | 'end' | null;
+export type Screen = 'title' | 'pause' | 'dock' | 'end' | 'intro' | null;
 
 export class Ui {
   screen: Screen = null;
@@ -15,7 +15,9 @@ export class Ui {
   note = '';
   /** Gibt es einen Spielstand? */
   saved = false;
-  onNew = () => {};
+  /** Laufender Funkspruch, geht vor Meldungen */
+  radio: { who: string; text: string } | null = null;
+  onNew = () => {}; onSkip = () => {};
   onGo = () => {}; onPick = (_id: ImplantId) => {}; onLeave = () => {};
   private cache = new Map<string, string>();
   private denyT = 0;
@@ -30,10 +32,12 @@ export class Ui {
   render(g: Game, input: Input) {
     const p = $('panel'), s = this.screen;
     p.className = s ? `on ${s === 'pause' ? 'title' : s}` : '';
-    $('hud').style.opacity = s === 'title' || s === 'end' ? '0' : '1';
+    $('hud').style.opacity = s === 'title' || s === 'end' || s === 'intro' ? '0' : '1';
     if (!s) { this.set('panel', ''); return; }
     const k = (b: Parameters<Input['label']>[0]) => `<kbd>${input.label(b)}</kbd>`, pad = input.device === 'pad', touch = input.device === 'touch'; // TOUCH: nur `touch`
-    if (s === 'title' || s === 'pause') {
+    if (s === 'intro') {
+      if (this.set('panel', `<button class="skip">${touch ? '' : k('jump')}Überspringen</button>`)) this.bind('.skip', () => this.onSkip());
+    } else if (s === 'title' || s === 'pause') {
       const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">${s === 'title' ? 'Du lieferst Pakete aus. Für dieses hier jagt dich der ganze Sektor.' : `${ROOMS[g.room].name}. Gespeichert wird an Stationen und beim Raumwechsel.`}</p>${s === 'pause' ? drawMap(g) : ''}
         ${touch ? '<p class="sub hint">Links laufen, nach unten: ducken, nach oben: in Deckung. A springen, B rollen, X benutzen, Y schlagen, R schießen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
         <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken an/aus, Kante loslassen</span><kbd>${pad ? 'Stick ↑' : 'W'}</kbd><span>An Wänden in Deckung</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span>${g.cyber.owned.has('skin') ? `<kbd>${input.label('cloak')}</kbd><span>Tarnhaut</span>` : ''}</div>`}
@@ -81,6 +85,7 @@ export class Ui {
       if (b.textContent !== s) b.textContent = s;
       b.className = w.mode === 'fight' ? 'red' : ''; b.style.transform = `translate(${mx}px, ${my}px) translate(-50%, -50%)`; b.style.opacity = `${w.mode === 'patrol' ? 0.3 + w.see * 2 : 1}`;
     });
-    const on = g.messageT > 0 && !this.screen; $('msg').style.opacity = on ? '1' : '0'; if (on) this.set('msg', g.message);
+    const r = this.screen && this.screen !== 'intro' ? null : this.radio, on = !!r || (g.messageT > 0 && !this.screen); $('msg').style.opacity = on ? '1' : '0';
+    if (on) this.set('msg', r ? `<b class="${r.who === 'Du' ? 'me' : ''}">${r.who}</b>${r.text}` : g.message);
   }
 }

@@ -66,3 +66,7 @@ h1 { font-size: clamp(72px, 12vw, 168px); line-height: .8; font-weight: 400; let
 @media (max-height: 480px) { .go.new { display: inline-block; margin: 0 0 0 44px; } #panel.title h1 { font-size: 72px; } #panel.title:not(:has(.map)) { padding-bottom: 20px; } #panel:has(.map) h1 { display: none; } .map { max-height: 52vh; } }
 #mods .skin { color: #f29ac4; }
 #hud.cloak .cell { border-color: #f29ac4; } #hud.cloak .cell i { background: #f29ac4; box-shadow: 0 0 10px #f29ac499; }
+
+#msg b { font-weight: 400; color: var(--teal); margin-right: 12px; } #msg b.me { color: var(--amber); }
+#panel.intro { align-items: flex-end; justify-content: flex-end; }
+.skip { font: inherit; color: var(--dim); background: none; border: 0; cursor: pointer; padding: 26px 32px; min-height: 44px; text-shadow: 0 1px 3px #000; }

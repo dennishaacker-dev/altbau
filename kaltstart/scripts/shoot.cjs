@@ -3,7 +3,7 @@ const { chromium } = require('playwright'), path = require('path'), fs = require
 const out = process.argv[2] || 'shots'; const only = process.argv[3];
 const at = (x, y = 0, o = {}) => ({ x, y, ...o });
 const SCENES = {
-  title: null, start: at(-16), duct: at(-8.2), mid: at(-1.2), cont: at(3, 2.6), pit: at(8), dock: at(14.6, 0, { dock: 1 }),
+  title: null, i1: { intro: 1.5 }, i2: { intro: 4.5 }, i3: { intro: 7.5 }, i4: { intro: 10.8 }, i5: { intro: 12.55 }, i6: { intro: 13.3 }, i7: { intro: 15 }, i8: { intro: 17.4 }, i9: { intro: 19.25 }, i10: { intro: 20.1 }, i11: { intro: 23.5 }, i12: { intro: 26 }, start: at(-16), duct: at(-8.2), mid: at(-1.2), cont: at(3, 2.6), pit: at(8), dock: at(14.6, 0, { dock: 1 }),
   wall: at(17.2, 0, { arm: 1 }), cat: at(23.5, 5.2, { legs: 1 }), chamber: at(23.5, 0, { arm: 1 }), gate: at(36.5), guard: at(41.0, 0, { low: 1 }), ramp: at(49, 0, { fight: 1 }), cover: at(47, 0, { cover: 1 }), peek: at(47, 0, { cover: 1, fight: 1 }), gcover: at(43.2, 0, { gcover: 1 }), tunnel: at(53, 0, { low: 1 }), shield: at(64.3, 0, { arm: 1, fight: 1 }), gantry: at(50, 6.4, { legs: 1 }), exit: at(70.3),
   hlift: at(124), hdock: at(129.5), hatch: at(133, 0, { arm: 1 }), hmid: at(142, 2.6), hgate: at(153), hwalk: at(139, 9), hledge: at(125, 13.9, { legs: 1 }),
   kdrop: at(249.8), kjet: at(244.6, 0, { time: 0.6 }), kwall: at(240.5), kjets: at(235.5, 0, { time: 0.5 }), kcrawl: at(230, 0, { low: 1, time: 0.6 }), kguard: at(221), kservo: at(212.3), kshaft: at(203.9), kup: at(202.6, 4.9, { legs: 1 }), map: at(224, 0, { map: 1 }),
@@ -21,6 +21,8 @@ const SCENES = {
     if (only && !only.split(',').includes(n)) continue;
     await p.evaluate(s => {
       const k = __ks; if (!s) { k.frame(0.03); return; }
+      if (s.intro) { if (k.intro.state !== 'run') k.ui.onNew(); while (k.intro.t < s.intro) k.frame(0.05, k.intro.t > s.intro - 0.4); return; }
+      k.intro.stop();
       if (k.ui.screen === 'dock') k.ui.onLeave(); k.ui.screen = null; const q = k.game.player;
       q.x = q.prevX = s.x; q.y = q.prevY = s.y; q.vx = q.vy = 0; q.set('ground'); q.low = q.sneak = !!s.low;
       if (s.cover) { q.set('cover'); q.outT = s.fight ? 9 : 0; q.t = 1; q.z = s.fight ? -0.7 : -1.5; }

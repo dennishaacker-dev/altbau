@@ -36,6 +36,34 @@ export class Sound {
     const c = this.c; if (!c) return; const t = c.currentTime + delay, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(g).connect(this.out); o.start(t); o.stop(t + len + 0.05);
   }
+  private hum?: { g: GainNode; o: OscillatorNode[]; f: BiquadFilterNode };
+  /** Triebwerk des Gleiters, 0 = aus */
+  engine(k: number) {
+    const c = this.c; if (!c) return;
+    if (!this.hum) {
+      if (k <= 0) return;
+      const g = c.createGain(), f = c.createBiquadFilter(), n = c.createBufferSource(), ng = c.createGain(), o = [46, 69.5].map(hz => { const q = c.createOscillator(); q.type = 'sawtooth'; q.frequency.value = hz; q.connect(f); q.start(); return q; });
+      g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 200; n.buffer = this.noise; n.loop = true; ng.gain.value = 0.8; n.connect(ng).connect(f); n.start(); f.connect(g).connect(this.out); this.hum = { g, o, f };
+    }
+    const h = this.hum, t = c.currentTime; h.g.gain.setTargetAtTime(k * 0.16, t, 0.25); h.f.frequency.setTargetAtTime(120 + k * 420, t, 0.3); h.o.forEach((q, i) => q.frequency.setTargetAtTime([46, 69.5][i] * (0.6 + k * 0.6), t, 0.4));
+  }
+  private voice?: GainNode;
+  hush() { const c = this.c; if (c && this.voice) this.voice.gain.setTargetAtTime(0, c.currentTime, 0.02); this.voice = undefined; }
+  /** Funkspruch: Knacken, dann Silben ohne Worte durch einen engen Lautsprecher. `cut`: reißt im Rauschen ab */
+  radio(far: boolean, len: number, cut: boolean) {
+    const c = this.c; if (!c) return; this.hush();
+    const t0 = c.currentTime, v = this.voice = c.createGain(), band = c.createBiquadFilter(), say = Math.min(len - 0.7, len * 0.85);
+    v.gain.value = far ? 0.3 : 0.2; band.type = 'bandpass'; band.frequency.value = far ? 1500 : 700; band.Q.value = far ? 1.4 : 0.5; band.connect(v).connect(this.out);
+    const hiss = (at: number, d: number, k: number) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.noise; g.gain.value = k; s.connect(g).connect(band); s.start(at, Math.random(), d); };
+    if (far) { hiss(t0, 0.12, 0.9); hiss(t0, say, 0.06); hiss(t0 + say, cut ? 0.7 : 0.1, cut ? 1.4 : 0.8); }
+    for (let t = t0 + 0.18; t < t0 + say; ) {
+      const d = 0.07 + Math.random() * 0.09, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), hz = (far ? 205 : 135) * (0.88 + Math.random() * 0.26);
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(hz, t); o.frequency.linearRampToValueAtTime(hz * (0.9 + Math.random() * 0.15), t + d);
+      f.type = 'bandpass'; f.Q.value = 5; f.frequency.setValueAtTime(450 + Math.random() * 900, t); f.frequency.linearRampToValueAtTime(450 + Math.random() * 1300, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.6, t + 0.015); g.gain.linearRampToValueAtTime(0, t + d); o.connect(f).connect(g).connect(band); o.start(t); o.stop(t + d + 0.02);
+      t += d + (Math.random() < 0.16 ? 0.16 : 0.025);
+    }
+  }
   play(e: GameEvent | 'ui' | 'in' | 'out') {
     const r = 0.9 + Math.random() * 0.2;
     switch (e) {

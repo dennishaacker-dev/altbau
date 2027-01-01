@@ -8,6 +8,8 @@ import type { Fx } from './fx';
 import { LightPool } from './lights';
 import { Rooms } from './rooms';
 import { Roofs } from './roofs';
+import { Canyon } from './canyon';
+import type { Intro } from '../intro';
 
 /** Vorderkante der Wände am Weg */
 export const WALL_Z = -1.95;
@@ -85,6 +87,12 @@ export class World {
   pool: LightPool;
   private rooms: Rooms;
   private roofs: Roofs;
+  private canyon: Canyon;
+  /** Verschiebung der fernen Stadt, solange die Schlucht vorbeizieht */
+  private drift = { value: 0 };
+  private flight = { locked: 1, thrust: 0 };
+  private legs: THREE.Object3D[] = []; private pilot = new THREE.Group(); private thrust: THREE.Sprite[] = []; private headlight!: THREE.Mesh;
+  private lampHead = new THREE.MeshBasicMaterial(); private lampTop = new THREE.MeshBasicMaterial(); private nose!: THREE.Sprite;
   private front: [THREE.Light, number][] = [];
   private sun!: THREE.DirectionalLight;
   private core = 0;
@@ -215,6 +223,7 @@ export class World {
     const far = new Batch(); for (const q of L.walls) if (q.x0 > 100) this.wall(far, q); far.build(s);
     this.rooms = new Rooms(this);
     this.roofs = new Roofs(this);
+    this.canyon = new Canyon(this, this.roofs);
   }
 
   /** Umbaustation: dort wechselt man Implantate und speichert */
@@ -344,7 +353,7 @@ export class World {
   }
 
   private sky() {
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(1100, 120), new THREE.ShaderMaterial({
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(1400, 120), new THREE.ShaderMaterial({
       depthWrite: false, fog: false,
       vertexShader: `varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
       fragmentShader: /* glsl */`varying vec3 w;void main(){float h=clamp((w.y+14.)/62.,0.,1.);
@@ -359,26 +368,32 @@ export class World {
       const sc = (19 - z) / 19 / PPM * 1.15, map = p.map(), em = p.emissive();
       for (const t of [map, em]) { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapT = THREE.ClampToEdgeWrapping; }
       const mat = new THREE.ShaderMaterial({
-        transparent: true, uniforms: { m: { value: map }, e: { value: em } },
-        vertexShader: `varying vec2 u;varying float x;void main(){vec4 w=modelMatrix*vec4(position,1.);x=w.x;u=vec2((w.x-8.)/${(w * sc).toFixed(3)}+.5,uv.y);gl_Position=projectionMatrix*viewMatrix*w;}`,
+        transparent: true, uniforms: { m: { value: map }, e: { value: em }, dr: this.drift },
+        vertexShader: `uniform float dr;varying vec2 u;varying float x;void main(){vec4 w=modelMatrix*vec4(position,1.);x=w.x;u=vec2((w.x-8.-dr)/${(w * sc).toFixed(3)}+.5,uv.y);gl_Position=projectionMatrix*viewMatrix*w;}`,
         fragmentShader: /* glsl */`uniform sampler2D m,e;varying vec2 u;varying float x;void main(){vec4 c=texture2D(m,u);if(c.a<.5)discard;
           float k=smoothstep(4.,${(30 - z * 0.5).toFixed(1)},x);float l=dot(c.rgb,vec3(.4,.4,.2));
           gl_FragColor=vec4(mix(c.rgb,l*vec3(.45,.95,1.1),k)+texture2D(e,u).rgb*1.5,1.);}`,
       });
-      const q = new THREE.Mesh(new THREE.PlaneGeometry(760, h * sc), mat);
-      q.position.set(150, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(1000, h * sc), mat);
+      q.position.set(30, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
     }
     // Fliegender Verkehr
     for (const [x, y, z, v, c] of [[-20, 11, -34, 5, 0xffc080], [10, 14, -34, 6, 0xffc080], [30, 9, -22, -4, 0xff3020], [-5, 16, -50, -7, 0xff3020], [40, 12.5, -34, 5.5, 0xffc080]]) {
-      const g = new THREE.Group(), hull = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.6), new THREE.MeshBasicMaterial({ color: 0x0a0b0e }));
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.5), hull.material); cab.position.y = 0.33;
-      const li = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(5) })); li.position.x = v > 0 ? 0.95 : -0.95;
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.4, 0.2) })); tail.position.x = -li.position.x;
-      g.add(hull, cab, li, tail, this.fx.halo(li.position.x, 0, 0.4, 2.2, c, 0.8)); g.position.set(x, y, z); g.scale.setScalar(z < -40 ? 1.6 : 1.25); this.scene.add(g);
+      const g = this.car(v > 0 ? 1 : -1, c, z < -40 ? 1.6 : 1.25); g.position.set(x, y, z); this.scene.add(g);
       this.cars.push({ o: g, v, x0: -50, x1: 115 });
     }
   }
 
+  /** Fremdes Flugauto als Silhouette mit Lichtern; `dir`: wohin die Nase zeigt */
+  car(dir: 1 | -1, c: number, scale: number) {
+    const g = new THREE.Group(), hull = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.6), new THREE.MeshBasicMaterial({ color: 0x0a0b0e }));
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.5), hull.material); cab.position.y = 0.33;
+    const li = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(5) })); li.position.x = dir * 0.95;
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.62), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.4, 0.2) })); tail.position.x = -li.position.x;
+    g.add(hull, cab, li, tail, this.fx.halo(li.position.x, 0, 0.4, 2.2, c, 0.8)); g.scale.setScalar(scale); return g;
+  }
+
+  /** Kuriergleiter der Spielfigur. Lage und Lichter kommen aus der Anfangsszene. */
   private makeGlider() {
     const p = gliderTexture(), side = p.mat({ glow: 1.5, rough: 0.5, metal: 0.35 }), W = 192 / PPM, H = 80 / PPM;
     const sh = new THREE.Shape();
@@ -398,12 +413,20 @@ export class World {
     }
     for (const x of [-0.1, 6]) add(new THREE.BoxGeometry(1, 0.18, 2), this.mats.dark, x, 0.85, 0.75);
     add(new THREE.BoxGeometry(0.1, 0.22, 1.3), this.mats.lampR, 6.13, 1.3, 0.75);
-    add(new THREE.BoxGeometry(0.1, 0.16, 1.2), this.mats.lampW, -0.06, 1.0, 0.75);
-    add(new THREE.BoxGeometry(0.9, 0.16, 0.7), this.mats.dark, 2.8, 2.5, 0.75); add(new THREE.BoxGeometry(0.24, 0.16, 0.5), this.mats.lampO, 2.6, 2.63, 0.75);
-    this.glider.add(this.fx.halo(6.3, 1.3, 1.7, 2.6, 0xff3020, 0.75), this.fx.halo(-0.3, 1, 1.7, 2.6, 0xa8e8ff, 0.6));
+    add(new THREE.BoxGeometry(0.1, 0.16, 1.2), this.lampHead, -0.06, 1.0, 0.75);
+    add(new THREE.BoxGeometry(0.9, 0.16, 0.7), this.mats.dark, 2.8, 2.5, 0.75); add(new THREE.BoxGeometry(0.24, 0.16, 0.5), this.lampTop, 2.6, 2.63, 0.75);
+    this.glider.add(this.fx.halo(6.3, 1.3, 1.7, 2.6, 0xff3020, 0.75), this.nose = this.fx.halo(-0.3, 1, 1.7, 2.6, 0xa8e8ff, 0.6));
+    for (const x of [-0.75, 6.5]) { const h = this.fx.halo(x, 0.35, 1.9, 2.6, 0x60d8ff, 0.7); this.thrust.push(h); this.glider.add(h); }
+    this.headlight = this.fx.beam([-0.12, 1.16], [-0.12, 0.86], [-10, 2.6], [-10, -1.4], 1.5, 0xbfe8ff, 0.55); this.glider.add(this.headlight);
+    // Figur in der Kanzel
+    const skin = new THREE.MeshBasicMaterial({ color: 0x8a6048 }), coat = new THREE.MeshBasicMaterial({ color: 0x2c4238 }), hair = new THREE.MeshBasicMaterial({ color: 0x15100f });
+    for (const [x, y, sx, sy, mt] of [[1.72, 1.5, 0.42, 0.28, coat], [1.69, 1.74, 0.2, 0.22, skin], [1.72, 1.86, 0.26, 0.1, hair], [1.79, 1.76, 0.1, 0.18, hair], [1.4, 1.5, 0.3, 0.08, coat]] as const) { const o = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), mt); o.position.set(x, y, 1.68); this.pilot.add(o); }
+    this.glider.add(this.pilot);
+    for (const x of [1.3, 4.6]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1, 0.12), this.mats.pipe), foot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.5), this.mats.dark); leg.geometry.translate(0, -0.5, 0); leg.position.set(x, 0.3, 0.9); foot.position.set(x, 0, 0.9); leg.castShadow = foot.castShadow = true; this.legs.push(leg, foot); this.glider.add(leg, foot); }
+
     for (const [x, y, z, color, k, dist] of [[3, 0, 1, 0xff8a40, 16, 9], [6.8, 1.3, 1.2, 0xff2a18, 14, 7]])
-      this.pool.defs.push({ x: 0, y: 0, z: 0, color, k, dist, at: v => this.glider.localToWorld(v.set(x, y, z)) });
-    this.glider.position.set(-11, 2.2, -4.1); this.glider.scale.setScalar(1.12);
+      this.pool.defs.push({ x: 0, y: 0, z: 0, color, k, dist, at: v => this.glider.localToWorld(v.set(x, y, z)), on: () => 1 - this.flight.locked * 0.45 });
+    this.glider.scale.setScalar(1.12);
     this.scene.add(this.glider);
   }
 
@@ -449,7 +472,27 @@ export class World {
     fx.mist(27, 0.5, 1.4, 108, 3, 0xa85a34, 0x35626a, 0.24, 0.1, 0.3); fx.mist(10.5, -3, -1, 3.4, 4.5, 0xff5a30, 0xff5a30, 0.5, 0.1, 0.4);
   }
 
-  update(g: Game, dt: number, t: number, camX: number, camY: number) {
+  /** Gleiter und Schlucht nach dem Drehbuch stellen */
+  private fly(intro: Intro, dt: number, t: number, camX: number, camY: number) {
+    const s = intro.shot, f = this.flight, g = this.glider, S = 1.12, cx = 3 * S, cy = 1.25 * S;
+    this.canyon.update(s.canyon, s.speed, s.wipe, camX, camY, dt);
+    if (s.canyon) { this.drift.value += s.speed * dt; this.fx.gust.value += s.speed * dt * 0.8; } else this.drift.value = 0;
+    const idle = intro.locked ? 0 : 1, a = s.tilt + Math.sin(t * 0.55) * 0.012 * idle;
+    g.rotation.z = a; g.position.set(s.x - cx * Math.cos(a) + cy * Math.sin(a), s.y + Math.sin(t * 0.8) * 0.07 * idle - cx * Math.sin(a) - cy * Math.cos(a), s.z);
+    f.locked += ((intro.locked ? 1 : 0) - f.locked) * Math.min(1, dt * 7); f.thrust += (s.thrust * idle - f.thrust) * Math.min(1, dt * 3);
+    const on = 1 - f.locked, blink = intro.locked && t % 1.6 < 0.8 ? 1 : 0;
+    this.lampHead.color.setRGB(0.15 + 3.2 * on, 0.18 + 3.8 * on, 0.2 + 4.2 * on); this.nose.material.opacity = on; this.headlight.visible = on > 0.3;
+    if (intro.locked) this.lampTop.color.setRGB(0.3 + 5 * blink, 0.1 + 0.3 * blink, 0.05); else this.lampTop.color.setRGB(5, 2.2, 0.5);
+    for (const h of this.thrust) { h.material.opacity = f.thrust * (0.85 + 0.15 * Math.sin(t * 31)); h.scale.setScalar(1.6 + f.thrust * 1.6); }
+    this.pilot.visible = !s.body;
+    // Stützen reichen bis zum Boden
+    const len = s.legs * Math.max(0.01, (g.position.y - 0.05) / S + 0.3);
+    for (let i = 0; i < 4; i += 2) { this.legs[i].visible = this.legs[i + 1].visible = s.legs > 0.02; this.legs[i].scale.y = Math.max(0.01, Math.min(len, s.legs * 2.3)); this.legs[i + 1].position.y = 0.3 - this.legs[i].scale.y; }
+    for (const q of this.fans) q.rotation.y += dt * (4 + f.thrust * 50) * (intro.locked ? f.thrust : 1);
+  }
+
+  update(g: Game, intro: Intro, dt: number, t: number, camX: number, camY: number) {
+    this.fly(intro, dt, t, camX, camY);
     // Grundhelligkeit und Nebel je Raum
     const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95 }[room];
     for (const [l, k] of this.front) l.intensity = k * dim;
@@ -466,8 +509,6 @@ export class World {
     this.sun.color.setHex(0xff8246).lerp(new THREE.Color(0x7fb8d8), night); this.sun.intensity = room === 'tunnel' ? 0 : 5.2 - night * 2.6;
     this.search.forEach((m, i) => { m.rotation.z = Math.sin(t * 0.35 + i * 2.1) * 0.45; });
     for (const i of this.items) { i.o.visible = !g.finds.has(i.id); i.o.position.y = i.y + Math.sin(t * 2.2) * 0.07; i.o.children[0].rotation.y = t * 1.6; }
-    this.glider.position.y = 2.2 + Math.sin(t * 0.8) * 0.09; this.glider.rotation.z = Math.sin(t * 0.55) * 0.012;
-    for (const f of this.fans) f.rotation.y += dt * 26;
     for (const c of this.cars) { c.o.position.x += c.v * dt; if (c.o.position.x > c.x1) c.o.position.x = c.x0; if (c.o.position.x < c.x0) c.o.position.x = c.x1; }
     this.pool.update(camX, camY, t);
   }

@@ -49,3 +49,4 @@ html.touch .finds li { padding: 4px 0; }
 }
 html.touch #ui:has(#panel.dock) #hud { visibility: hidden; }
 @media (orientation: landscape) { html.touch .box { width: min(460px, 62vw); } }
+@media (orientation: portrait) { html.touch #panel.intro { background: none; } }

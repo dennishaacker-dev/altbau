@@ -9,8 +9,9 @@ import { makePost } from './render/post';
 import { World } from './render/world';
 import { IMPLANTS } from './sim/cyberware';
 import { DT, Game, type Save } from './sim/game';
-import { GUARDS, L, ROOMS } from './sim/level';
+import { GUARDS, ROOMS } from './sim/level';
 import { idle, type GameEvent } from './sim/player';
+import { Intro, STAND, type Cue, type Radio } from './intro';
 import { Ui } from './ui';
 import { initTouch, isTouch, viewHeight } from './touch'; // TOUCH
 
@@ -29,6 +30,7 @@ world.scene.traverse(o => { if (o instanceof THREE.Light) o.layers.enable(CHAR_L
 const post = makePost(renderer, world.scene, cam);
 const input = new Input(), ui = new Ui(), sound = new Sound();
 let game = new Game();
+const intro = new Intro();
 /** Spielstand liegt im Browser; ohne Speicherrecht läuft das Spiel trotzdem */
 const SLOT = 'kaltstart-1';
 const readSave = (): Save | null => { try { const s = JSON.parse(localStorage.getItem(SLOT) ?? 'null') as Save | null; return s?.v === 1 ? s : null; } catch { return null; } };
@@ -50,8 +52,8 @@ addEventListener('resize', resize);
 const touch = initTouch(input, resize, () => sound.start()); // TOUCH
 resize();
 
-const look = new THREE.Vector3(L.start.x + 3, 2.4, 0);
-let hold = 0, shake = 0, hit = 0, zoom = 1, time = 0;
+const look = new THREE.Vector3(intro.shot.camX, intro.shot.camY, 0);
+let hold = 0, shake = 0, hit = 0, zoom = 1, time = 0, dark = 0;
 const WHITE = new THREE.Color(0.8, 0.9, 1), DUST = new THREE.Color(0.5, 0.36, 0.28), BLOOD = new THREE.Color(0.55, 0.05, 0.04), CYAN = new THREE.Color(0.6, 4, 4.4), SPARK = new THREE.Color(6, 2.6, 0.6), PINK = new THREE.Color(4, 0.9, 2.4);
 
 function onEvent(e: GameEvent) {
@@ -89,14 +91,40 @@ const FLOOR = -2.6;
 function begin(g: Game) { game = g; const p = g.player; look.set(p.x + 3, Math.max(FLOOR, p.y) + 2.4, 0); }
 ui.onNew = () => {
   sound.start(); input.clear(); begin(new Game()); writeSave(null); ui.saved = false;
-  game.say('Eine Lieferung wie jede andere, dachtest du. Jetzt suchen sie dich im ganzen Sektor. Bring das Paket zum Kontrollturm.', 9);
-  ui.show(null, game, input);
+  // Vom Titelbild geht es ohne Schnitt weiter, sonst kurz aus dem Schwarz
+  if (intro.state !== 'title') dark = 1;
+  intro.start(); ui.show('intro', game, input);
 };
+ui.onSkip = () => { if (ui.screen === 'intro' && intro.t > 0.6) { sound.hush(); for (const c of intro.skip()) onCue(c); look.set(intro.shot.camX, intro.shot.camY, 0); zoom = 1; dark = 1; } };
+
+/** Ereignisse der Anfangsszene */
+function onCue(c: Cue | Radio) {
+  const p = game.player;
+  if (typeof c === 'object') { sound.radio(c.who === 'Juno', c.len, c === intro.last); return; }
+  switch (c) {
+    case 'touch': sound.play('servo'); shake = 0.1; input.rumble(0.5, 0.3, 200); break;
+    case 'out': sound.play('climb'); break;
+    case 'down': sound.play('land'); fx.emit(12, STAND.x, STAND.y, 0.7, 0, 0.4, 2.2, WHITE, 0.45); input.rumble(0.1, 0.25, 70); break;
+    case 'play': // Übergabe: ab hier läuft die normale Spiellogik
+      p.x = p.prevX = STAND.x; p.y = p.prevY = STAND.y; p.z = 0; p.vx = p.vy = 0; p.face = 1; p.set('ground'); p.safe = { ...STAND };
+      input.clear(); ui.show(null, game, input); break;
+    case 'lock': sound.play('alarm'); shake = 0.08; break;
+    case 'end': break;
+  }
+}
+/** Figur nach dem Drehbuch stellen, solange die Szene läuft */
+function act(dt: number) {
+  const s = intro.shot, p = game.player, b = s.body;
+  if (!b) return;
+  p.prevX = p.x = b.x; p.prevY = p.y = b.y; p.z = b.z; p.vy = b.air ? b.vy : 0; p.vx = 0; p.face = 1;
+  const want = b.air ? 'air' : p.state === 'air' ? 'land' : p.state === 'land' && p.t > 0.3 ? 'ground' : p.state;
+  if (p.state !== want) p.set(want); p.t += dt;
+}
 ui.onGo = () => {
   sound.start(); input.clear();
   if (ui.screen === 'end') { game.resume(); look.set(game.player.x, 2.95, 0); }
   if ((ui.screen === 'title' && !ui.saved)) { ui.onNew(); return; }
-  if (ui.screen === 'title') { const s = readSave(); if (s) begin(Game.load(s)); }
+  if (ui.screen === 'title') { const s = readSave(); if (s) { intro.stop(); dark = 1; begin(Game.load(s)); } }
   ui.show(null, game, input);
 };
 ui.onPick = id => {
@@ -108,7 +136,9 @@ ui.onPick = id => {
 ui.onLeave = () => { game.undock(); writeSave(game.save()); ui.show(null, game, input); input.clear(); for (const id of game.cyber.installed) game.say(`${IMPLANTS[id].name}: ${IMPLANTS[id].use}.`, 6); };
 
 function menus() {
-  if (ui.screen === 'dock') {
+  if (ui.screen === 'intro') {
+    if (input.hit('jump') || input.hit('use') || input.hit('menu')) ui.onSkip();
+  } else if (ui.screen === 'dock') {
     if (input.peek('up') || input.hit('down')) { const own = [...game.cyber.owned], n = own.length; ui.sel = own[(own.indexOf(ui.sel) + (input.hit('up') ? n - 1 : 1)) % n]; ui.note = ''; sound.play('ui'); }
     if (input.hit('jump') || input.hit('use')) ui.onPick(ui.sel);
     if (input.hit('roll') || input.hit('menu')) ui.onLeave();
@@ -143,7 +173,8 @@ function draw(dt: number) {
   const rx = p.prevX + (p.x - p.prevX) * k, ry = p.prevY + (p.y - p.prevY) * k;
   // Kamera: schaut in Laufrichtung voraus, folgt senkrecht träge
   const narrow = Math.max(1, 1.45 / cam.aspect);
-  zoom += ((ui.screen === 'dock' ? 0.68 : 1) - zoom) * (1 - Math.exp(-3 * dt));
+  const scene = intro.directing ? intro.shot : null;
+  zoom += ((scene ? scene.zoom : ui.screen === 'dock' ? 0.68 : 1) - zoom) * (1 - Math.exp(-3 * dt));
   const half = Math.tan(FOV * Math.PI / 360) * DIST * narrow * cam.aspect;
   let tx = rx + p.face * 1.3 + p.vx * 0.22, ty = Math.max(FLOOR, ry) + 2.95;
   if (ui.screen === 'dock') { tx = rx + half * 0.25; ty = ry + 1.25; }
@@ -151,7 +182,9 @@ function draw(dt: number) {
     // In den engen Schächten des Tunnels darf die Kamera bis an die Wand
     const r = ROOMS[game.room], pad = game.room === 'hof' ? 1.5 : 3; tx = Math.min(r.right - half + pad, Math.max(r.left + half - pad, tx));
   }
-  look.x += (tx - look.x) * (1 - Math.exp(-2.8 * dt)); look.y += (ty - look.y) * (1 - Math.exp(-(p.vy < -8 ? 7 : 3.2) * dt));
+  // Die Szene führt die Kamera genau, nach dem Schnitt springt sie mit
+  if (scene) look.set(scene.camX, scene.camY, 0);
+  look.x += ((scene ? look.x : tx) - look.x) * (1 - Math.exp(-2.8 * dt)); look.y += ((scene ? look.y : ty) - look.y) * (1 - Math.exp(-(p.vy < -8 ? 7 : 3.2) * dt));
   shake *= Math.exp(-7 * dt); hit *= Math.exp(-4 * dt);
   const sx = Math.sin(time * 71) * shake, sy = Math.cos(time * 83) * shake;
   cam.position.set(look.x + sx, look.y + 0.95 + sy, DIST * zoom * narrow); cam.lookAt(look.x + sx, look.y + sy, 0);
@@ -190,18 +223,28 @@ function draw(dt: number) {
     }
   }
   fx.lines(lines);
-  world.update(game, dt, time, look.x, look.y);
-  hero.update(p, game.cyber, dt, time, renderer, rx, ry);
+  world.update(game, intro, dt, time, look.x, look.y);
+  hero.update(p, game.cyber, dt, time, renderer, rx, ry, false, scene && !scene.body ? 1e9 : rx);
+  if (scene && !scene.canyon && scene.y < 7.5 && scene.thrust > 0.4) fx.emit(1, scene.x + (Math.random() < 0.5 ? -4 : 3.6), 0.05, 1.5, (Math.random() - 0.5) * 9, 0.3, 2.5, WHITE, 0.6, 0);
   squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x, g.shield && !g.shieldUp && g.state !== 'hurt'); });
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
-  post.u.t.value = time % 100; post.u.fade.value = game.fade; post.u.hit.value = hit;
+  post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
+  sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
   post.composer.render(dt);
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
 
 /** `render: false` rechnet nur die Spiellogik, für schnelle Testdurchläufe */
 function frame(dt: number, render = true) {
-  time += dt; input.poll(); menus(); simulate(dt); if (render) draw(dt);
+  time += dt; input.poll(); menus();
+  if (ui.screen === 'intro' || (ui.screen === null && intro.state === 'run')) {
+    for (const c of intro.step(dt)) onCue(c);
+    if (intro.directing) act(dt);
+    // Hinweise des Spiels warten, bis der Funkspruch vorbei ist
+    if (intro.radio && game.messageT > 0) game.messageT += dt;
+  }
+  ui.radio = intro.radio;
+  simulate(dt); if (render) draw(dt);
   touch(ui.screen === null, !!game.prompt?.ok, game.cyber.has('skin')); // TOUCH
 }
 
@@ -217,4 +260,4 @@ function loop(now: number) {
 requestAnimationFrame(loop);
 
 // Haken für automatische Tests und Bildschirmfotos (scripts/shoot.cjs)
-Object.assign(window, { __r: renderer, __ks: { get game() { return game; }, ui, input, idle, hero, squad, world, cam, look, manual(b: boolean) { manual = b; }, frame, onEvent } });
+Object.assign(window, { __r: renderer, __ks: { get game() { return game; }, ui, input, idle, hero, squad, world, cam, look, intro, manual(b: boolean) { manual = b; }, frame, onEvent } });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type Save } from '../src/sim/game';
-import { D, GATES, H, K, L, STEAM, steamAt, windAt } from '../src/sim/level';
+import { C, D, GATES, H, K, L, STEAM, steamAt, windAt } from '../src/sim/level';
 import type { ImplantId } from '../src/sim/cyberware';
 import { idle, type Intent } from '../src/sim/player';
 
@@ -162,9 +162,9 @@ describe('Tarnhaut', () => {
     const g = make(D.gate - 2.5, 4.4, [], true); play(g, 0.3, (_g, i) => { i.x = 1; }); expect(g.shut[1]).toBeGreaterThan(0);
     play(g, 1.2, (g, i) => { i.x = g.player.x > D.dock ? -1 : 0; }); const hp = g.player.hp; play(g, 10, () => {}); expect(g.player.hp).toBeGreaterThanOrEqual(hp);
   });
-  it('im Turm endet die Fassung, danach kann man weiter erkunden', () => {
-    const g = make(H.gate - 3.5, 0, ['skin']); play(g, 4, (g, i, n) => { on1(g, i, n); i.x = 1; }, g => g.done); expect(g.done).toBe(true);
-    g.resume(); play(g, 0.5, () => {}); expect(g.done).toBe(false); expect(g.room).toBe('halle');
+  it('getarnt kommt man in den Turm und auch wieder heraus', () => {
+    const g = make(H.gate - 3.5, 0, ['skin']); expect(play(g, 5, (g, i, n) => { on1(g, i, n); i.x = 1; }, g => g.room === 'turm')).toBe(true); expect(g.done).toBe(false);
+    expect(play(g, 3, use, g => g.room === 'halle')).toBe(true); expect(g.player.x).toBeLessThan(H.gate - 2);
   });
   it('Materialschacht führt vom Hochhaus zurück in die Halle', () => {
     const g = make(D.chute, 4.4); expect(play(g, 3, use, g => g.room === 'halle')).toBe(true);
@@ -172,6 +172,66 @@ describe('Tarnhaut', () => {
   });
   it('mit Kraftarm und Beinservos ist kein Platz mehr', () => {
     const g = make(304, 0, ['arm', 'legs', 'skin']); expect(g.cyber.has('skin')).toBe(false); g.toggle('arm'); g.toggle('skin'); expect(g.cyber.has('skin')).toBe(true);
+  });
+});
+
+describe('Kontrollturm', () => {
+  const V = (C.vault.x0 + C.vault.x1) / 2, [d0, d1] = [C.duct.a, C.duct.b];
+  it('Panzertür: außen nur mit Kraftarm, von innen immer', () => {
+    const a = make(V - 1, 0, ['legs', 'skin']); play(a, 4, (_g, i, n) => { i.x = n % 120 < 20 ? 1 : 0; i.usePressed = n % 60 === 30; }); expect(a.vaultOpen).toBe(0);
+    const b = make(V - 1, 0, ['arm']); expect(play(b, 5, use, g => g.open.has('vault'))).toBe(true); expect(play(b, 3, (_g, i) => { i.x = 1; }, g => g.player.x > V + 1)).toBe(true);
+    const c = make(V + 1, 0, ['legs']); expect(play(c, 5, use, g => g.open.has('vault'))).toBe(true);
+    expect(Game.load(b.save()).solids.find(s => s.id === 'vault')!.off).toBe(true);
+  });
+  it('Absatz und Wartungsgang brauchen die Servos', () => {
+    expect(climb([], 401, 0, 404.5, 1, C.step.y)).toBe(false); expect(climb([], 408.8, 0, 412, -1, C.step.y)).toBe(false); expect(climb(['arm'], 401, 0, 404.5, 1, C.step.y)).toBe(false);
+    expect(climb(['legs'], 401, 0, 404.5, 1, C.step.y)).toBe(true);
+    expect(climb([], 405.2, C.step.y, 408.2, 1, C.duct.y)).toBe(false); expect(climb(['legs'], 405.2, C.step.y, 408.2, 1, C.duct.y)).toBe(true);
+  });
+  it('die Lücke im Gang geht nur mit Servos; ein Sturz kostet kein Leben und führt zum Duo', () => {
+    expect(over([], d0[1], C.duct.y, d1[0], C.duct.y, 0)).toBe(false); expect(over(['legs'], d0[1], C.duct.y, d1[0], C.duct.y, 0)).toBe(true);
+    const g = make(d0[1] - 0.5, C.duct.y); expect(play(g, 4, (g, i) => { i.x = g.player.y > 9 ? 1 : 0; }, g => on(g, 0))).toBe(true); expect(g.player.hp).toBe(3);
+  });
+  it('vom Saal geht es ohne Implantat bis in die Leitstelle', () => {
+    expect(climb([], 436.8, 0, 438.1, 1, C.s1.y)).toBe(true); expect(climb([], 438.8, C.s1.y, 440.6, -1, C.s2.y)).toBe(true);
+    expect(climb([], 434.3, C.s2.y, 436.8, 1, C.s3.y)).toBe(true); expect(climb([], 438.8, C.s3.y, 440.6, 1, C.top.y)).toBe(true);
+    expect(climb([], 435.5, C.duct.y, 436.9, 1, C.top.y) || climb([], 435.5, C.duct.y, 436.9, 1, C.s3.y)).toBe(true);
+    expect(climb([], C.deck.x0 - 1.5, 0, C.deck.x0 - 0.4, 1, C.deck.y)).toBe(true);
+  });
+  it('oben endet die Fassung, danach spielt man an Ort und Stelle weiter', () => {
+    const g = make(439.5, C.s3.y); play(g, 0.2, () => {}); expect(g.checkpoint).toEqual(C.half);
+    at(g, C.goal.x, C.goal.y); expect(play(g, 2, use, g => g.done)).toBe(true); g.resume(); play(g, 0.5, () => {}); expect(g.done).toBe(false); expect(g.room).toBe('turm');
+  });
+});
+
+describe('Duo', () => {
+  /** Kampf im Saal: Spieler steht links, beide sind alarmiert */
+  const fight = (x = 420, mods: ImplantId[] = []) => {
+    const g = make(x, 0, mods, true); g.checkpoint = { x: C.door, y: 0 }; const [s, w] = [g.guards[11], g.guards[12]];
+    s.x = s.prevX = 428; w.x = w.prevX = 426; for (const q of [s, w]) { q.face = -1; q.mode = 'fight'; q.see = 1; q.lastX = x; }
+    return { g, s, w };
+  };
+  it('laufen gemeinsam Streife, ohne sich zu überholen', () => {
+    const g = make(C.door, 0, [], true), [s, w] = [g.guards[11], g.guards[12]];
+    for (let n = 0; n < 40 * 120; n++) { g.step(idle()); expect(Math.abs(s.x - w.x - 1.8)).toBeLessThan(0.3); }
+  });
+  it('der Schütze stellt sich hinter den Schild und bleibt dort', () => {
+    const { g, s, w } = fight(); g.player.hp = 99; play(g, 2.2, () => {}); expect(w.x).toBeGreaterThan(s.x + 0.8);
+    let behind = 0, all = 0; play(g, 6, () => {}, g => { if (!g.player.alive) return true; all++; if (w.x > s.x + 0.5) behind++; return false; }); expect(behind / all).toBeGreaterThan(0.9);
+  });
+  it('wissen beide Bescheid, sobald einer etwas sieht', () => {
+    const { g, s, w } = fight(); w.mode = 'patrol'; w.see = 0; play(g, 0.2, () => {}); expect(s.mode).toBe('fight'); expect(w.mode).toBe('fight');
+  });
+  it('der Schild geht nur auf, während der Schütze feuert', () => {
+    const { g, s, w } = fight(); g.player.hp = 99; let open = 0, shut = 0;
+    play(g, 8, (_g, i) => { i.rollPressed = false; }, () => { if (!s.duo || s.state !== 'ground') return false; const fire = w.hot || w.shotT < 0.3; expect(s.shieldUp).toBe(!fire); fire ? open++ : shut++; return false; });
+    expect(open).toBeGreaterThan(30); expect(shut).toBeGreaterThan(open);
+  });
+  it('auf dem Podest ist man nicht unsichtbar', () => {
+    const { g, s, w } = fight(); at(g, 424.3, C.deck.y); for (const q of [s, w]) { q.x = q.prevX = 431; q.mode = 'patrol'; q.face = -1; q.see = 0; } play(g, 4, () => {}, g => g.spotted > 0); expect(g.spotted).toBeGreaterThan(0);
+  });
+  it('fällt der Schütze, kämpft der Schildträger wieder allein', () => {
+    const { g, s, w } = fight(422); g.player.hp = 99; w.die(1); let rush = false; play(g, 6, () => {}, () => (rush ||= s.move === 'rush' && s.state === 'melee')); expect(s.duo).toBe(false); expect(rush).toBe(true);
   });
 });
 

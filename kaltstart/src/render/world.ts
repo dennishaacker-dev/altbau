@@ -8,6 +8,7 @@ import type { Fx } from './fx';
 import { LightPool } from './lights';
 import { Rooms } from './rooms';
 import { Roofs } from './roofs';
+import { Tower } from './tower';
 import { Canyon } from './canyon';
 import type { Intro } from '../intro';
 
@@ -87,6 +88,7 @@ export class World {
   pool: LightPool;
   private rooms: Rooms;
   private roofs: Roofs;
+  private tower: Tower;
   private canyon: Canyon;
   /** Verschiebung der fernen Stadt, solange die Schlucht vorbeizieht */
   private drift = { value: 0 };
@@ -223,6 +225,7 @@ export class World {
     const far = new Batch(); for (const q of L.walls) if (q.x0 > 100) this.wall(far, q); far.build(s);
     this.rooms = new Rooms(this);
     this.roofs = new Roofs(this);
+    this.tower = new Tower(this);
     this.canyon = new Canyon(this, this.roofs);
   }
 
@@ -315,7 +318,7 @@ export class World {
 
   /** Unregelmäßige Schneekante aus kleinen Blöcken im Pixelraster */
   snowCap(b: Batch, x0: number, x1: number, y: number, z0: number, z1: number, fill = 0.85) {
-    if (x0 > 100 && x0 < 280) return; // drinnen liegt kein Schnee
+    if ((x0 > 100 && x0 < 280) || x0 > 391) return; // drinnen liegt kein Schnee
     if (x0 < 363 && x1 > 363.5 && y < 6) x1 = 363;
     const r = rng(Math.abs(x0 * 131 + y * 977) | 0); let h = 1;
     if (z1 - z0 > 0.75) {
@@ -494,10 +497,10 @@ export class World {
   update(g: Game, intro: Intro, dt: number, t: number, camX: number, camY: number) {
     this.fly(intro, dt, t, camX, camY);
     // Grundhelligkeit und Nebel je Raum
-    const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95 }[room];
+    const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95, turm: 0.62 }[room];
     for (const [l, k] of this.front) l.intensity = k * dim;
     (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : room === 'dach' ? 0x1d2226 : 0x12262b);
-    this.rooms.update(g, t); this.roofs.update(g, dt, t);
+    this.rooms.update(g, t); this.roofs.update(g, dt, t); this.tower.update(g, t);
     this.fx.gust.value -= dt * g.wind * 13;
     const k = g.doorOpen, lift = g.player.state === 'force' ? Math.max(0, (k - 0.25) / 0.75) : k;
     this.shutter.position.y = L.wall.door / 2 + lift * lift * 1.95 + (k > 0 && k < 1 ? Math.sin(t * 90) * 0.008 : 0);

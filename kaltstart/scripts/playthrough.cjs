@@ -179,9 +179,34 @@ const { chromium } = require('playwright'), path = require('path');
     drive((q, i) => [0, i % 10 < 3 ? [2] : []], () => k.game.room === 'halle', 100); f(50); must(k.game.room === 'halle' && P().y === 5.8, 'Materialschacht in die Halle');
     if (P().cloaked) tap(4); must(!P().cloaked, 'Tarnung aus'); f(90);
     must(drive(() => [1], q => q.y === 0 && q.x > 151.5), 'vor dem Kontrollturm');
-    sneak(155.6, () => k.ui.screen === 'end', 'ungesehen in den Turm: Ende der Fassung');
+    sneak(155.6, () => k.game.room === 'turm', 'ungesehen in den Turm'); f(140);
+    // Weg 1: Servos, über den Wartungsgang
+    leap(403.9, 1, 5.2, 'Absatz im Foyer'); f(150); leap(407.9, 1, 10.2, 'Wartungsgang'); f(200);
+    must(drive((q, i) => { if (q.state === 'hang') return [1, i % 8 < 4 ? [0] : []]; if (q.state === 'air') return [1, q.vy > 0 ? [0] : []]; return [1, q.x > 416.5 && i % 4 < 2 ? [0] : []]; }, q => q.state === 'ground' && q.x > 422.9, 400) && P().y === 10.2, 'Lücke im Gang');
+    for (let n = 0; n < 4 && k.game.guards[13].alive; n++) duel(13); must(!k.game.guards[13].alive, 'Schütze im Gang');
+    const up = what => must(drive((q, i) => [1, q.state === 'hang' ? (i % 8 < 4 ? [0] : []) : q.state === 'air' ? (q.vy > 0 ? [0] : []) : q.x > 436.3 && i % 6 < 3 ? [0] : []], q => q.state === 'ground' && q.y === 12.4, 900), what);
+    up('Leitstelle über den Gang'); const goal = what => { must(drive((q, i) => [q.x < 454.8 ? 1 : 0, q.x > 454.5 && i % 10 < 2 ? [2] : []], () => k.ui.screen === 'end', 400), what); };
+    goal('am Pult: Ende der Fassung');
     must(!!localStorage.getItem('kaltstart-1'), 'Spielstand bleibt');
-    tap(0); must(k.ui.screen === null && k.game.room === 'halle' && !k.game.done, 'weiter erkunden');
+    tap(0); must(k.ui.screen === null && k.game.room === 'turm' && !k.game.done, 'weiter erkunden');
+    // Weg 2: Kraftarm statt Servos, durch die Panzertür gegen das Duo
+    k.game.cyber.toggle('legs'); k.game.cyber.toggle('arm'); must(k.game.cyber.has('arm') && !k.game.cyber.has('legs'), 'umgebaut auf Kraftarm');
+    Object.assign(P(), { x: 404, prevX: 404, y: 0, prevY: 0, hp: 3 }); P().set('ground'); k.game.checkpoint = { x: 403, y: 0 }; k.game.cyber.energy = k.game.cyber.energyMax; f(5);
+    must(drive((q, i) => [q.x < 413 ? 1 : 0, q.x > 412.9 && q.state === 'ground' && i % 20 < 2 ? [2] : []], () => k.game.open.has('vault'), 600), 'Panzertür aufgestemmt'); const d0 = k.game.deaths;
+    must(drive((q, i) => {
+      const [s, w] = [k.game.guards[11], k.game.guards[12]], live = [s, w].filter(g => g.alive).sort((a, b) => Math.abs(a.x - q.x) - Math.abs(b.x - q.x)), g = live[0], d = g.x - q.x, dir = Math.sign(d) || 1, far = Math.abs(d);
+      if (q.x < 415 && k.game.fade > 0) return [0]; if (k.game.ambush()) return [0, i % 4 < 2 ? [3] : []];
+      const shooter = live.find(g => g.aiming), left = shooter ? 0.95 + shooter.shots * 0.75 - shooter.aimT : 9;
+      if (g.state === 'melee' && far < 3 && q.state === 'ground') return [dir, i % 2 ? [1] : []];
+      if (left < 0.12 && q.state === 'ground') return [dir, i % 2 ? [1] : []];
+      if (q.y > 2 && q.x > 420) return [-1];
+      if (q.state !== 'ground' && q.state !== 'melee') return [q.state === 'air' || q.state === 'hang' ? 1 : 0, q.vy > 0 || i % 8 < 4 ? [0] : []];
+      if (far < 1.4) return [q.face === dir ? 0 : dir, s.alive && g === s && s.shield && k.game.cyber.energy >= 1 ? (i % 24 < 14 ? [3] : []) : i % 8 < 3 ? [3] : []];
+      if (far < 9 && !g.shieldUp) return [q.face === dir ? 0 : dir * 0.5, i % 6 < 3 ? [7] : []];
+      return [q.x > 418 ? dir : 1, Math.abs(q.vx) < 0.1 && q.x < 416 && i % 10 < 5 ? [0] : []];
+    }, () => !k.game.guards[11].alive && !k.game.guards[12].alive, 6000), `Duo besiegt, ${k.game.deaths - d0} Tode`); note('OK   Tode am Duo: ' + (k.game.deaths - d0));
+    must(drive((q, i) => { if (q.state === 'hang') return [q.face, i % 8 < 4 ? [0] : []]; return q.x > 436.9 ? [0] : [1, Math.abs(q.vx) < 0.1 && i % 16 < 8 ? [0] : []]; }, q => q.x > 436.9 && q.grounded && q.y === 0, 900), 'am Schacht');
+    leap(437.6, 1, 3, 'Stufe 1'); leap(438.9, -1, 6.1, 'Stufe 2'); leap(436.5, 1, 9.2, 'Stufe 3'); leap(440.3, 1, 12.4, 'Leitstelle durch den Saal');
     return out;
   }).catch(e => { bad++; return [e.message]; });
   console.log(log.join('\n')); await b.close(); process.exit(bad ? 1 : 0);

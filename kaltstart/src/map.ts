@@ -8,9 +8,10 @@ const FIELDS = [
   { id: 'halle', name: 'Halle', x: 230, y: 45, w: 110, h: 115, wx: [120, 160], wy: [0, 18] },
   { id: 'tunnel', name: 'Kühltunnel', x: 45, y: 205, w: 245, h: 48, wx: [202, 252], wy: [0, 12] },
   { id: 'dach', name: 'Dächer', x: 200, y: 2, w: 190, h: 34, wx: [300, 383], wy: [0, 12] },
+  { id: 'turm', name: 'Turm', x: 354, y: 60, w: 80, h: 100, wx: [400, 462], wy: [0, 17] },
 ];
 /** Noch nicht gebaut, aber in der Halle schon zu erahnen */
-const AHEAD = [{ id: 'dach', x: 200, y: 2, w: 190, h: 34 }, { id: 'turm', x: 354, y: 70, w: 80, h: 90 }];
+const AHEAD = [{ id: 'dach', x: 200, y: 2, w: 190, h: 34 }, { id: 'turm', x: 354, y: 60, w: 80, h: 100 }];
 
 export function drawMap(g: Game) {
   const p = g.player, seen = (id: string) => g.visited.has(id);
@@ -20,6 +21,7 @@ export function drawMap(g: Game) {
   let o = '';
   if (seen('halle')) for (const a of AHEAD) if (!seen(a.id)) o += `<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" class="far"/><text x="${a.x + a.w / 2}" y="${a.y + a.h / 2 + 6}" text-anchor="middle" class="far">?</text>`;
   if (seen('dach')) o += line('M240 36V45M250 36V45', 'way');
+  if (seen('turm')) o += line('M340 148H354M340 156H354', 'way');
   // Schächte zwischen Halle, Tunnel und Hof
   if (seen('halle')) o += line('M270 160V205M280 160V205', g.open.has('hatch') ? 'way' : 'shut');
   if (seen('tunnel')) o += line('M62 160V205M72 160V205', g.open.has('grate') ? 'way' : 'shut');

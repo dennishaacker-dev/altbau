@@ -1,6 +1,6 @@
 # Kaltstart (Arbeitstitel)
 
-2,5D-Pixel-Art-Metroidvania im Browser. Stand: vier verbundene Räume (Wartungshof, Umschlaghalle, Kühltunnel, Dächer). Der Kontrollturm fehlt noch; an seinem Eingang endet die Fassung.
+2,5D-Pixel-Art-Metroidvania im Browser. Stand: fünf verbundene Räume (Wartungshof, Umschlaghalle, Kühltunnel, Dächer, Kontrollturm). Oben in der Leitstelle endet die Fassung.
 
 Man spielt eine Person, die Pakete ausliefert und mit einer Sendung in eine Verschwörung gerät: Der ganze Sektor will das Paket.
 
@@ -40,10 +40,11 @@ npm run build    # alles in einer einzigen dist/index.html
 
 Kartenentwurf: `design/karte.html`, dazu `node design/karte-pruefen.mjs` (sucht Sackgassen).
 
-- Alle Räume liegen in **einer** Welt weit auseinander (Hof ab x = -20, Halle ab 120, Tunnel ab 202, Dächer ab 300). `roomAt(x)` sagt, wo man ist; nur Wachen des aktuellen Raums denken.
+- Alle Räume liegen in **einer** Welt weit auseinander (Hof ab x = -20, Halle ab 120, Tunnel ab 202, Dächer ab 300, Turm ab 400). `roomAt(x)` sagt, wo man ist; nur Wachen des aktuellen Raums denken.
 - Neuer Raum: Maße und Kollision in `src/sim/level.ts` (`ROOMS`, `WAYS`, `makeSolids`), Aussehen in `src/render/rooms.ts` und `roofs.ts`, Kartenfeld in `src/map.ts`.
 - Übergänge (`WAYS`): gehend, aus dem Schacht kletternd oder fallend. Geöffnetes bleibt offen (`Game.open`).
 - Gespeichert wird an Stationen, beim Raumwechsel und bei Funden, im Browser unter `kaltstart-1`.
+- Duo im Turm: `mate` in `GUARDS` verknüpft Schildträger und Schützen. Der Schütze bleibt hinter dem Schild (`G.behind`), der Schild senkt sich nur, während er feuert.
 - Anfangsszene: `src/intro.ts` enthält Zeiten (`CUE`), Funksprüche (`RADIO`) und Kamerafahrt (`shot`), `src/render/canyon.ts` die Schlucht. Sie läuft nur bei einem neuen Spiel und lässt sich überspringen.
 - Böen auf den Dächern: `windAt`. Lichtschranken: `GATES`, wer sichtbar hineinläuft, löst Alarm und ein Schott aus.
 - Dampfdüsen: `STEAM`, Takt über `steamAt`.

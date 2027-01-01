@@ -1,11 +1,11 @@
 import { Cyberware, IMPLANTS, type ImplantId } from './cyberware';
 import { Guard, type GuardWorld } from './guard';
-import { D, DOCKS, GATES, GUARDS, H, K, L, ROOMS, STEAM, WAYS, makeSolids, roomAt, steamAt, windAt, type Arrival, type RoomId } from './level';
+import { C, D, DOCKS, GATES, GUARDS, H, K, L, ROOMS, STEAM, WAYS, makeSolids, roomAt, steamAt, windAt, type Arrival, type RoomId } from './level';
 import { MOVES, Player, T, type GameEvent, type Intent } from './player';
 
 export type Find = 'shard' | 'chip' | 'cell' | 'servos' | 'shard2' | 'shard3' | 'shard4' | 'skin';
 /** Dauerhaft geöffnete Wege */
-export type Opened = 'door' | 'locker' | 'hatch' | 'grate';
+export type Opened = 'door' | 'locker' | 'hatch' | 'grate' | 'vault';
 export interface Save {
   v: 1; x: number; y: number; finds: Find[]; open: Opened[]; owned: ImplantId[]; installed: ImplantId[];
   capacity: number; energyMax: number; visited: string[]; time: number; deaths: number; spotted: number; covers: number;
@@ -29,6 +29,7 @@ export class Game implements GuardWorld {
   covers = 0;
   deaths = 0;
   private calm = 0;
+  constructor() { for (const g of this.guards) if (g.spec.mate !== undefined) g.mate = this.guards[g.spec.mate]; }
   solids = makeSolids();
   cyber = new Cyberware();
   player = new Player(L.start.x, L.start.y, this.solids, this.cyber);
@@ -36,6 +37,7 @@ export class Game implements GuardWorld {
   doorOpen = 0;
   lockerOpen = 0;
   hatchOpen = 0;
+  vaultOpen = 0;
   open = new Set<Opened>();
   /** Besuchte Felder der Karte; die Wachzone zählt extra */
   visited = new Set<string>(['hof']);
@@ -72,8 +74,8 @@ export class Game implements GuardWorld {
   }
   private unlock(o: Opened) {
     this.open.add(o);
-    if (o === 'door') this.doorOpen = 1; else if (o === 'locker') this.lockerOpen = 1; else if (o === 'hatch') this.hatchOpen = 1;
-    const id = { door: 'shutter', hatch: 'hatch', grate: 'grate', locker: '' }[o], s = this.solids.find(s => s.id === id);
+    if (o === 'door') this.doorOpen = 1; else if (o === 'locker') this.lockerOpen = 1; else if (o === 'hatch') this.hatchOpen = 1; else if (o === 'vault') this.vaultOpen = 1;
+    const id = { door: 'shutter', hatch: 'hatch', grate: 'grate', vault: 'vault', locker: '' }[o], s = this.solids.find(s => s.id === id);
     if (s) s.off = true;
   }
   private go(w: Arrival) { if (!this.way) this.way = w; }
@@ -142,11 +144,12 @@ export class Game implements GuardWorld {
     }
 
     if (p.x > D.half.x && this.checkpoint.x < D.half.x && p.x < D.house && p.y > 5 && p.grounded) { this.checkpoint = { ...D.half }; p.events.push('checkpoint', 'save'); }
-    if (p.x > H.gate + 2.2 && this.room === 'halle' && p.grounded) { this.done = true; p.events.push('exit'); return p.events; }
+    if (p.x > H.gate + 2.2 && this.room === 'halle' && p.grounded) this.go(WAYS.toTower);
+    if (this.room === 'turm' && p.x > C.s3.x0 && p.y > C.s3.y - 0.1 && p.grounded && this.checkpoint.y < C.half.y) { this.checkpoint = { ...C.half }; p.events.push('checkpoint', 'save'); }
 
     if (p.state === 'force') {
       const k = Math.min(1, p.t / p.forceTime);
-      if (p.forceKind === 'door') this.doorOpen = k; else if (p.forceKind === 'hatch') this.hatchOpen = k; else this.lockerOpen = k;
+      if (p.forceKind === 'door') this.doorOpen = k; else if (p.forceKind === 'hatch') this.hatchOpen = k; else if (p.forceKind === 'vault') this.vaultOpen = k; else this.lockerOpen = k;
     }
     if (p.events.includes('forced')) {
       this.unlock(p.forceKind as Opened); p.events.push('save');
@@ -273,7 +276,7 @@ export class Game implements GuardWorld {
     });
   }
   /** Nach dem Ende dieser Fassung weiter erkunden */
-  resume() { this.done = false; const p = this.player; p.safe = { x: H.gate - 3.2, y: 0 }; p.respawn(); }
+  resume() { this.done = false; }
 
   private steam() {
     const p = this.player;
@@ -323,7 +326,7 @@ export class Game implements GuardWorld {
     if (this.near(D.shard.x, D.shard.y, 0.6)) this.take('shard4');
   }
 
-  private force(kind: 'door' | 'locker' | 'hatch', time: number, face: 1 | -1) {
+  private force(kind: 'door' | 'locker' | 'hatch' | 'vault', time: number, face: 1 | -1) {
     if (!this.cyber.spend('arm')) {
       this.player.events.push('denied');
       this.say(this.cyber.has('arm') ? 'Zu wenig Energie. Warte, bis sie sich auflädt.' : 'Zu schwer. Dafür brauchst du einen Kraftarm.', 3);
@@ -338,7 +341,7 @@ export class Game implements GuardWorld {
     const prey = this.ambush();
     if (prey) { this.prompt = { text: 'Lautlos ausschalten', ok: true, x: prey.x, y: prey.y + 2.3, btn: 'melee' }; return; }
     if (p.state !== 'ground') return;
-    const doorX = (L.wall.x0 + L.wall.x1) / 2, hatchX = (H.hatch.x0 + H.hatch.x1) / 2, dock = DOCKS.find(q => this.near(q.x, q.y, 1)), gate = GATES.find(g => this.near(g.x - 2.8, g.y, 0.9));
+    const doorX = (L.wall.x0 + L.wall.x1) / 2, hatchX = (H.hatch.x0 + H.hatch.x1) / 2, vaultX = (C.vault.x0 + C.vault.x1) / 2, dock = DOCKS.find(q => this.near(q.x, q.y, 1)), gate = GATES.find(g => this.near(g.x - 2.8, g.y, 0.9));
     const way = (x: number, y: number, r: number, text: string, top: number, go: () => void) => {
       if (!this.near(x, y, r)) return false;
       this.prompt = { text, ok: true, x, y: y + top };
@@ -357,6 +360,11 @@ export class Game implements GuardWorld {
     } else if (this.hatchOpen < 1 && this.near(hatchX, 0, 2.7)) {
       this.prompt = { text: arm ? 'Lastentor aufstemmen' : 'Lastentor klemmt: Kraftarm nötig', ok: arm, x: p.x, y: 2.25 };
       if (use) this.force('hatch', 1.9, p.x < hatchX ? 1 : -1);
+    } else if (this.vaultOpen < 1 && this.near(vaultX, 0, 1.8)) {
+      // Von innen geht sie immer auf, sonst säße man nach einem Sturz aus dem Gang fest
+      const inside = p.x > vaultX, ok = arm || inside;
+      this.prompt = { text: inside ? 'Panzertür entriegeln' : ok ? 'Panzertür aufstemmen' : 'Panzertür: Kraftarm nötig', ok, x: p.x, y: 2.25 };
+      if (use) { if (inside) p.startForce('vault', 0.9, -1); else this.force('vault', 1.9, 1); }
     } else if (gate && !p.cloaked && p.x < gate.x - 2) {
       const ok = this.cyber.has('skin');
       this.prompt = { text: ok ? 'Tarnhaut einschalten' : this.cyber.owned.has('skin') ? 'Lichtschranken: Tarnhaut einbauen' : 'Lichtschranken: Tarnhaut nötig', ok, x: gate.x - 2, y: gate.y + 2.9, btn: 'cloak' };
@@ -366,6 +374,8 @@ export class Game implements GuardWorld {
       || way(K.up.x1 - 0.5, K.up.b.y, 0.9, this.open.has('grate') ? 'In den Hof klettern' : 'Gitter aufstoßen', 2.3, () => { this.unlock('grate'); this.go(WAYS.shaftUp); })
       || way(H.roof, H.ledge.y, 0.9, 'Auf die Dächer', 2.9, () => this.go(WAYS.toRoof))
       || way(D.door, 0, 0.9, 'Zurück in die Halle', 2.9, () => this.go(WAYS.offRoof))
+      || way(C.door, 0, 0.9, 'Zurück in die Halle', 2.9, () => this.go(WAYS.offTower))
+      || way(C.goal.x, C.goal.y, 1, 'Mit dem Paket ans Pult', 2.5, () => { this.done = true; p.events.push('exit'); })
       || way(D.chute, 4.4, 0.9, 'Materialschacht hinunter', 2.7, () => this.go(WAYS.chute))) {
       // erledigt
     } else if (this.covers < 2 && p.wall) this.prompt = { text: 'An die Wand drücken', ok: true, x: p.x, y: p.y + 2.3, btn: 'up' };

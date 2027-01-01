@@ -12,7 +12,7 @@ export interface GuardWorld {
   shout(g: Guard): void;
   emit(e: 'huh' | 'alert' | 'gaim' | 'swing' | 'cover' | 'lock' | 'rush' | 'slam'): void;
 }
-export interface GuardSpec { kind: 'gun' | 'shield'; a: number; b: number; lo: number; hi: number; y: number; /** kürzere Sicht, etwa damit niemand bis zur Station schaut */ sight?: number }
+export interface GuardSpec { kind: 'gun' | 'shield'; a: number; b: number; lo: number; hi: number; y: number; /** kürzere Sicht, etwa damit niemand bis zur Station schaut */ sight?: number; /** Partner im Duo: Index in GUARDS */ mate?: number }
 
 export const G = {
   sight: 10, sightLow: 5, hp: { gun: 4, shield: 5 },
@@ -23,6 +23,8 @@ export const G = {
   dive: 3.6, rest: 1.25, rounds: 2, coverCd: 5,
   /** Schildträger: Abstand für den Sturmangriff und Pause danach */
   rushMin: 2.3, rushMax: 7.5, rushCd: 3.6,
+  /** Duo: Vorrücken des Schilds, Abstand des Schützen dahinter */
+  advance: 1.35, behind: 1.5,
 };
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
@@ -37,6 +39,8 @@ export class Guard implements Actor {
   lastX = 0;
   /** Stelle an der Wand, die diese Wache ansteuert oder besetzt */
   spot: { x: number } | null = null;
+  /** Partner im Duo, von Game verknüpft */
+  mate: Guard | null = null;
   private rest = 0; private rounds = 0; private coverCd = 0;
   private rushCd = 0; private rushTo = 0;
   private wait = 0; private cd = 0; private aimT = 0; private shots = 0; private lost = 0; private struck = false; private goal = 0; private lowT = 0;
@@ -57,9 +61,13 @@ export class Guard implements Actor {
   get hidden() { return this.state === 'cover' && !this.aiming && this.t > 0.15; }
   /** Offen ist er nach einem Stoß, nach einem Sturmangriff ins Leere und während er schießt */
   get shieldUp() {
+    // Damit der Partner schießen kann, senkt er den Schild: das ist die Lücke
+    if (this.duo && (this.mate!.hot || this.mate!.shotT < 0.3)) return false;
     if (!this.shield || this.state === 'hurt' || this.hot || this.shotT < 0.3) return false;
     return !(this.state === 'melee' && this.t > (this.move === 'rush' ? RUSH.stop : 0.34));
   }
+  /** Kämpfen gerade beide zusammen: Schild vorn, Schütze dahinter */
+  get duo() { const m = this.mate; return !!m && m.alive && this.alive && (this.shield || m.shield) && this.mode === 'fight' && m.mode === 'fight' && Math.abs(m.x - this.x) < 9; }
   private set(s: State) { this.state = s; this.t = 0; }
 
   hear(x: number) {
@@ -116,6 +124,9 @@ export class Guard implements Actor {
       this.see = Math.max(0, Math.min(1, this.see));
       if (this.see >= 1 && !fight) { this.mode = 'fight'; this.lastX = p.x; this.lost = 0; this.cd = 0.35; w.emit('alert'); w.shout(this); }
 
+      // Was der eine sieht, weiß der andere
+      const m = this.mate;
+      if (m?.alive && m.mode === 'fight' && m.lost < 0.5 && (this.mode !== 'fight' || this.lost > 0.5)) { if (this.mode !== 'fight') { this.mode = 'fight'; this.see = 1; this.cd = 0.6; } this.lastX = m.lastX; this.lost = 0.5; }
       if (this.state === 'cover' && this.mode !== 'fight') { this.spot = null; this.set('ground'); }
       if (this.state === 'melee' && this.move === 'rush') this.rush(dt, w);
       else if (this.state === 'melee') {
@@ -175,6 +186,11 @@ export class Guard implements Actor {
     }
     if (this.spec.kind === 'shield') {
       if (this.aiming) { this.go(0, 0, dt); this.takeAim(dt, w); return; }
+      if (this.duo) {
+        // Rückt langsam vor und wartet, solange der Schütze zielt oder noch nicht hinter ihm ist
+        const m = this.mate!, back = (m.x - this.x) * this.face < 0;
+        this.go(dist > 1.2 && back && !m.aiming ? this.lastX - this.x : 0, G.advance, dt); return;
+      }
       if (inView && this.cd <= 0) {
         if (this.shield && this.rushCd <= 0 && dist > G.rushMin && dist < G.rushMax && Math.abs(dy) < 0.8 && this.reach(p.x)) {
           this.struck = false; this.rushTo = Math.max(this.spec.lo, Math.min(this.spec.hi, p.x + this.face * 1.6));
@@ -187,8 +203,15 @@ export class Guard implements Actor {
     if (this.aiming) {
       this.go(0, 0, dt);
       this.takeAim(dt, w);
-      if (!this.aiming) this.seekCover(p);
+      if (!this.aiming && !this.duo) this.seekCover(p);
       return;
+    }
+    if (this.duo) {
+      // Immer so stehen, dass der Schild zwischen ihm und dem Spieler ist
+      const m = this.mate!, to = m.x - sign(this.lastX - m.x) * G.behind - this.x, near = Math.abs(to) < 0.6;
+      this.spot = null;
+      if (near && this.cd <= 0 && inView) { this.aiming = true; this.aimT = 0; this.shots = 0; this.vx = 0; w.emit('gaim'); return; }
+      this.go(Math.abs(to) > 0.15 ? to : 0, near ? G.advance : G.dive, dt); return;
     }
     if (this.spot) {
       const to = this.spot.x - this.x;

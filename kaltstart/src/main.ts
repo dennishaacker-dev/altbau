@@ -122,7 +122,7 @@ function act(dt: number) {
 }
 ui.onGo = () => {
   sound.start(); input.clear();
-  if (ui.screen === 'end') { game.resume(); look.set(game.player.x, 2.95, 0); }
+  if (ui.screen === 'end') game.resume();
   if ((ui.screen === 'title' && !ui.saved)) { ui.onNew(); return; }
   if (ui.screen === 'title') { const s = readSave(); if (s) { intro.stop(); dark = 1; begin(Game.load(s)); } }
   ui.show(null, game, input);

@@ -155,7 +155,7 @@ function basePose(p: Actor, time: number): Posed {
       const up = P({ lt: 24, lk: 14, rt: -18, rk: 10, rf: -8, lean: -4, curl: -6, head: 14, la: 120, le: 40, ra: 158, re: 20 });
       const pull = P({ lt: 30, lk: 40, rt: -24, rk: 20, lean: -22, curl: 4, head: 6, la: 44, le: 70, ra: 66, re: 84, twist: -22 });
       const grip = P({ lt: 24, lk: 26, rt: -14, rk: 18, lean: 12, la: 30, le: 66, ra: 80, re: 12, twist: 14 });
-      const pose = p.forceKind === 'door'
+      const pose = p.forceKind === 'door' || p.forceKind === 'vault'
         ? seq([[0, IDLE], [0.16, low], [0.42, { ...low, lean: 44 }], [0.82, up], [0.93, up], [1, IDLE]], k)
         : seq([[0, IDLE], [0.18, grip], [0.36, grip], [0.62, pull], [0.8, pull], [1, IDLE]], k);
       return { pose: { ...pose, curl: pose.curl + (k > 0.15 && k < 0.8 ? sh : 0) }, blend: 26, ik: 0 };

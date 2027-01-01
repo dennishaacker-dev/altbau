@@ -108,6 +108,27 @@ L.walls.push(
   { x0: 356.2, x1: 361.8, y: 4.4, h: 2.9, look: 'panel', doors: [359] },
   { x0: 375.6, x1: 379.9, y: 4.4, h: 2.7, look: 'machine' },
 );
+/** Kontrollturm: unten die Panzertür (Kraftarm) und das Duo, oben der Wartungsgang (Beinservos). Am Schacht rechts treffen sich beide Wege */
+export const C = {
+  left: 400, right: 462, door: 402.2,
+  vault: { x0: 413.6, x1: 414.4, h: 2.8 },
+  /** Absatz im Foyer: zu hoch ohne Servos */
+  step: { x0: 405, x1: 408.3, y: 5.2 },
+  /** Wartungsgang mit Lücke; wer hineinfällt, landet beim Duo */
+  duct: { y: 10.2, a: [410, 417], b: [422.6, 437] },
+  cover: { x0: 416, x1: 417.3, h: 1.05 }, deck: { x0: 424, x1: 427.6, y: 2.9 },
+  /** Schacht: Stufen, die ohne Implantat gehen */
+  s1: { x0: 438.5, y: 3 }, s2: { x0: 434, x1: 436.9, y: 6.1 }, s3: { x0: 438.5, y: 9.2 },
+  top: { x0: 441, y: 12.4 }, ceil: 17.6, goal: { x: 455, y: 12.4 },
+  half: { x: 439.8, y: 9.2 },
+};
+L.walls.push(
+  { x0: 404.6, x1: 411.8, y: 0, h: 3, look: 'panel', doors: [408.2] },
+  { x0: 418.4, x1: 423.4, y: 0, h: 2.8, look: 'machine' },
+  { x0: 428.4, x1: 433.6, y: 0, h: 2.9, look: 'cold', doors: [431] },
+  { x0: 411, x1: 416.4, y: 10.2, h: 2.8, look: 'cold' },
+  { x0: 424, x1: 430.6, y: 10.2, h: 2.8, look: 'warm', doors: [427.4] },
+);
 /** Böen von rechts: 1 = volle Kraft. Davor kündigen sie sich 0,9 s lang an */
 export function windAt(t: number) {
   const c = t % 7;
@@ -116,14 +137,15 @@ export function windAt(t: number) {
 /** Lichtschranken: Strahlen auf den 2 m vor `x`. Wer sichtbar hineinläuft, löst das Schott aus */
 export const GATES = [{ id: 'hGate', x: H.gate, y: 0 }, { id: 'dGate', x: D.gate, y: 4.4 }];
 
-export type RoomId = 'hof' | 'halle' | 'tunnel' | 'dach';
+export type RoomId = 'hof' | 'halle' | 'tunnel' | 'dach' | 'turm';
 export const ROOMS: Record<RoomId, { name: string; left: number; right: number; hint: string }> = {
   hof: { name: 'Wartungshof', left: L.left, right: L.right, hint: '' },
   halle: { name: 'Umschlaghalle', left: H.left, right: H.right, hint: 'UMSCHLAGHALLE. Drei Ausgänge: das Lastentor im Boden, der Sims hoch oben und der Gang mit den Lichtschranken.' },
   tunnel: { name: 'Kühltunnel', left: K.left, right: K.right, hint: 'KÜHLTUNNEL. Der Dampf kommt im Takt. Warte ihn ab oder rolle hindurch.' },
   dach: { name: 'Dächer', left: D.left, right: D.right, hint: 'DÄCHER. Böen drücken dich im Sprung zurück. Der Schnee verrät sie: Warte, bis er wieder ruhig fällt.' },
+  turm: { name: 'Kontrollturm', left: C.left, right: C.right, hint: 'KONTROLLTURM. Zwei Wege nach oben: durch die Panzertür oder über den Wartungsgang unter der Decke.' },
 };
-export const roomAt = (x: number): RoomId => (x < 100 ? 'hof' : x < 180 ? 'halle' : x < 280 ? 'tunnel' : 'dach');
+export const roomAt = (x: number): RoomId => (x < 100 ? 'hof' : x < 180 ? 'halle' : x < 280 ? 'tunnel' : x < 391 ? 'dach' : 'turm');
 export const DOCKS = [{ x: L.dock, y: 0 }, { x: H.dock, y: 0 }, { x: K.dock, y: 0 }, { x: D.dock, y: 4.4 }];
 
 /** Ankunft: gehend, aus einem Schacht kletternd (x = Kante) oder fallend */
@@ -138,6 +160,8 @@ export const WAYS = {
   toRoof: { x: D.door, y: 0, how: 'walk', face: 1 },
   offRoof: { x: H.roof, y: H.ledge.y, how: 'walk', face: 1 },
   chute: { x: 149.5, y: 12, how: 'fall', face: 1, land: H.hang.y },
+  toTower: { x: C.door + 0.8, y: 0, how: 'walk', face: 1 },
+  offTower: { x: H.gate - 3.2, y: 0, how: 'walk', face: -1 },
 } satisfies Record<string, Arrival>;
 
 /** Dampfdüsen: `on` Sekunden Dampf, `off` Sekunden Pause */
@@ -165,6 +189,10 @@ export const GUARDS: GuardSpec[] = [
   { kind: 'gun', a: 344.4, b: 346.8, lo: 344.1, hi: 347.1, y: D.perch.y },
   { kind: 'shield', a: 357, b: 361.4, lo: 356.2, hi: 362, y: 4.4 },
   { kind: 'gun', a: 377.2, b: 380.2, lo: 376.6, hi: 380.6, y: 4.4, sight: 4.5 },
+  // Duo: gehen gemeinsam Streife, der Schütze hält sich im Kampf hinter dem Schild
+  { kind: 'shield', a: 421.8, b: 431.6, lo: 417.9, hi: 433.6, y: 0, mate: 12 },
+  { kind: 'gun', a: 420, b: 429.8, lo: 417.9, hi: 433.6, y: 0, mate: 11 },
+  { kind: 'gun', a: 425, b: 430, lo: 423.2, hi: 433, y: C.duct.y },
 ];
 
 /** Wand hinter dieser Stelle, an die man sich drücken kann */
@@ -209,6 +237,21 @@ export function makeSolids(): Solid[] {
     ...[D.vent, D.vent2].map((v, i): Solid => ({ id: `dVent${i}`, x0: v.x0, y0: v.y, x1: v.x1, y1: v.y + v.h })),
     { id: 'dSign', x0: D.sign.x0, y0: D.sign.y0, x1: D.sign.x1, y1: D.sign.y },
     { id: 'dPerch', x0: D.perch.x0, y0: 5.4, x1: D.perch.x1, y1: D.perch.y },
+    // Kontrollturm
+    { id: 'cFloor', x0: C.left - 2, y0: -12, x1: C.top.x0, y1: 0 },
+    { id: 'cBoundL', x0: C.left - 2, y0: 0, x1: C.left, y1: 20, grab: false },
+    { id: 'cBoundR', x0: C.right, y0: 0, x1: C.right + 2, y1: 20, grab: false },
+    { id: 'cCeil', x0: C.left, y0: C.ceil, x1: C.right, y1: 22, grab: false },
+    { id: 'vault', x0: C.vault.x0 + 0.15, y0: 0, x1: C.vault.x1 - 0.15, y1: C.vault.h, grab: false },
+    { id: 'cLintel', x0: C.vault.x0, y0: C.vault.h, x1: C.vault.x1, y1: C.duct.y - 0.4, grab: false },
+    { id: 'cStep', x0: C.step.x0, y0: C.step.y - 0.4, x1: C.step.x1, y1: C.step.y },
+    ...[C.duct.a, C.duct.b].map(([x0, x1], i): Solid => ({ id: `cDuct${i}`, x0, y0: C.duct.y - 0.4, x1, y1: C.duct.y })),
+    { id: 'cCover', x0: C.cover.x0, y0: 0, x1: C.cover.x1, y1: C.cover.h },
+    { id: 'cDeck', x0: C.deck.x0, y0: C.deck.y - 0.3, x1: C.deck.x1, y1: C.deck.y },
+    { id: 'cS1', x0: C.s1.x0, y0: 0, x1: C.top.x0, y1: C.s1.y },
+    { id: 'cS2', x0: C.s2.x0, y0: C.s2.y - 0.4, x1: C.s2.x1, y1: C.s2.y },
+    { id: 'cS3', x0: C.s3.x0, y0: C.s3.y - 0.4, x1: C.top.x0, y1: C.s3.y },
+    { id: 'cTop', x0: C.top.x0, y0: -12, x1: C.right, y1: C.top.y },
     // Kühltunnel
     { id: 'kFloor', x0: K.left - 2, y0: -12, x1: K.right + 2, y1: 0 },
     { id: 'kBoundL', x0: K.left - 2, y0: 0, x1: K.left, y1: 20, grab: false },

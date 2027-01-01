@@ -1,4 +1,4 @@
-export type ImplantId = 'legs' | 'arm';
+export type ImplantId = 'legs' | 'arm' | 'skin';
 export type SlotId = 'kopf' | 'arme' | 'torso' | 'beine';
 
 export interface Implant {
@@ -23,6 +23,11 @@ export const IMPLANTS: Record<ImplantId, Implant> = {
     id: 'arm', name: 'Kraftarm', slot: 'arme', load: 2, cost: 2,
     text: 'Industrieller Lastarm. Stemmt Rolltore auf und zertrümmert Schilde.',
     use: 'Tore aufstemmen (2 Energie), Schlag gedrückt halten (1 Energie)',
+  },
+  skin: {
+    id: 'skin', name: 'Tarnhaut', slot: 'torso', load: 2, cost: 1,
+    text: 'Lichtbrechende Hautschicht. Wachen und Lichtschranken sehen hindurch, solange die Energie reicht.',
+    use: 'Ein- und ausschalten, zieht laufend Energie. Schüsse, Schläge und Treffer beenden sie',
   },
 };
 
@@ -59,6 +64,9 @@ export class Cyberware {
     this.installed.add(id);
     return 'in';
   }
+
+  /** Dauerverbrauch. Gibt false zurück, wenn nichts mehr da ist */
+  drain(amount: number) { this.energy = Math.max(0, this.energy - amount); return this.energy > 0; }
 
   canUse(id: ImplantId) { return this.has(id) && this.energy >= IMPLANTS[id].cost; }
 

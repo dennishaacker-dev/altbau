@@ -12,7 +12,7 @@ export interface GuardWorld {
   shout(g: Guard): void;
   emit(e: 'huh' | 'alert' | 'gaim' | 'swing' | 'cover' | 'lock' | 'rush' | 'slam'): void;
 }
-export interface GuardSpec { kind: 'gun' | 'shield'; a: number; b: number; lo: number; hi: number; y: number }
+export interface GuardSpec { kind: 'gun' | 'shield'; a: number; b: number; lo: number; hi: number; y: number; /** kürzere Sicht, etwa damit niemand bis zur Station schaut */ sight?: number }
 
 export const G = {
   sight: 10, sightLow: 5, hp: { gun: 4, shield: 5 },
@@ -105,8 +105,8 @@ export class Guard implements Actor {
       if (this.state === 'hurt' && this.t > 0.4) this.set('ground');
     } else {
       // --- Wahrnehmung ---
-      const fight = this.mode === 'fight', range = p.low && !fight ? G.sightLow : G.sight + (fight ? 2 : 0);
-      const inView = p.alive && !p.hidden && sign(dx) === this.face && dist < range && Math.abs(dy) < 3.2
+      const fight = this.mode === 'fight', range = Math.min(p.low && !fight ? G.sightLow : G.sight, this.spec.sight ?? 99) + (fight ? 2 : 0);
+      const inView = p.alive && !p.hidden && !p.cloaked && sign(dx) === this.face && dist < range && Math.abs(dy) < 3.2
         && w.clear(this.x, this.y + 1.55, p.x, p.y + p.h * 0.8);
       if (inView) this.see += dt * (p.low ? 0.55 : 1) / (0.22 + 0.085 * dist);
       // Wer sucht, findet einen auch an der Wand. Wer nur Streife läuft, geht vorbei.

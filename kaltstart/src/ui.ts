@@ -6,7 +6,7 @@ import { ROOMS } from './sim/level';
 import { drawMap } from './map';
 
 const $ = (id: string) => document.getElementById(id)!;
-const FINDS: [Find, string][] = [['shard', 'Datensplitter'], ['chip', 'Neuralchip'], ['cell', 'Energiezelle'], ['servos', 'Beinservos'], ['shard2', 'Fahndungsbefehl'], ['shard3', 'Lieferschein']];
+const FINDS: [Find, string][] = [['shard', 'Datensplitter'], ['chip', 'Neuralchip'], ['cell', 'Energiezelle'], ['servos', 'Beinservos'], ['shard2', 'Fahndungsbefehl'], ['shard3', 'Lieferschein'], ['skin', 'Tarnhaut'], ['shard4', 'Signalprotokoll']];
 export type Screen = 'title' | 'pause' | 'dock' | 'end' | null;
 
 export class Ui {
@@ -36,7 +36,7 @@ export class Ui {
     if (s === 'title' || s === 'pause') {
       const html = `<div><h1>${s === 'title' ? 'KALTSTART' : 'PAUSE'}</h1><p class="sub">${s === 'title' ? 'Du lieferst Pakete aus. Für dieses hier jagt dich der ganze Sektor.' : `${ROOMS[g.room].name}. Gespeichert wird an Stationen und beim Raumwechsel.`}</p>${s === 'pause' ? drawMap(g) : ''}
         ${touch ? '<p class="sub hint">Links laufen, nach unten: ducken, nach oben: in Deckung. A springen, B rollen, X benutzen, Y schlagen, R schießen.</p>' : `<div class="keys"><kbd>${pad ? 'Stick' : 'A / D'}</kbd><span>Laufen</span><kbd>${input.label('jump')}</kbd><span>Springen, hochziehen</span>
-        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken an/aus, Kante loslassen</span><kbd>${pad ? 'Stick ↑' : 'W'}</kbd><span>An Wänden in Deckung</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span></div>`}
+        <kbd>${input.label('roll')}</kbd><span>Rollen</span><kbd>${pad ? 'Stick ↓' : 'S'}</kbd><span>Ducken an/aus, Kante loslassen</span><kbd>${pad ? 'Stick ↑' : 'W'}</kbd><span>An Wänden in Deckung</span><kbd>${input.label('use')}</kbd><span>Benutzen</span><kbd>${input.label('melee')}</kbd><span>Schlagen, von hinten ausschalten</span><kbd>${input.label('shoot')}</kbd><span>Schießen</span>${g.cyber.owned.has('skin') ? `<kbd>${input.label('cloak')}</kbd><span>Tarnhaut</span>` : ''}</div>`}
         <button class="go">${s === 'title' && !this.saved ? 'Starten' : 'Weiter'}${touch ? '' : `: ${input.label('jump')}`}</button>${s === 'title' && this.saved ? `<button class="go new">Neues Spiel${touch ? '' : `: ${input.label('use')}`}</button>` : ''}</div>`;
       if (this.set('panel', html)) { this.bind('.go', () => this.onGo()); if (s === 'title' && this.saved) this.bind('.new', () => this.onNew()); }
     } else if (s === 'dock') {
@@ -54,16 +54,16 @@ export class Ui {
       document.querySelectorAll<HTMLElement>('.slot[data-id]').forEach(e => e.onclick = () => { this.sel = e.dataset.id as ImplantId; this.onPick(this.sel); });
     } else {
       const m = Math.floor(g.time / 60), sec = Math.floor(g.time % 60).toString().padStart(2, '0');
-      const html = `<div class="box"><h2>Ende dieser Fassung</h2><p class="sub">Hinter der Tür liegen die Dächer. Dort geht es als Nächstes weiter.</p><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Wachen ausgeschaltet</span><span>${g.kills} von ${g.guards.length}</span></li><li><span>Entdeckt worden</span><span>${g.spotted ? `${g.spotted}-mal` : 'nie'}</span></li><li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
-        <button class="go">Noch einmal${touch ? '' : `: ${input.label('jump')}`}</button></div>`;
-      if (this.set('panel', html)) this.bind('.go', () => this.onGo());
+      const html = `<div class="box"><h2>Ende dieser Fassung</h2><p class="sub">Du bist ungesehen im Kontrollturm. Dort geht es als Nächstes weiter. Der Spielstand bleibt erhalten.</p><ul class="finds">${FINDS.map(([id, n]) => `<li class="${g.finds.has(id) ? '' : 'no'}"><span>${g.finds.has(id) ? n : 'Nicht entdeckt'}</span><span>${g.finds.has(id) ? 'gefunden' : ''}</span></li>`).join('')}<li><span>Wachen ausgeschaltet</span><span>${g.kills} von ${g.guards.length}</span></li><li><span>Entdeckt worden</span><span>${g.spotted ? `${g.spotted}-mal` : 'nie'}</span></li><li><span>Zeit</span><span>${m}:${sec}</span></li></ul>
+        <button class="go">Weiter erkunden${touch ? '' : `: ${input.label('jump')}`}</button><button class="go new">Neues Spiel${touch ? '' : `: ${input.label('use')}`}</button></div>`;
+      if (this.set('panel', html)) { this.bind('.go', () => this.onGo()); this.bind('.new', () => this.onNew()); }
     }
   }
   private bind(q: string, f: () => void) { document.querySelector<HTMLElement>(q)!.onclick = f; }
 
   hud(g: Game, input: Input, dt: number, place: (x: number, y: number) => [number, number]) {
     const c = g.cyber;
-    this.denyT -= dt; $('hud').classList.toggle('deny', this.denyT > 0);
+    $('hud').classList.toggle('cloak', g.player.cloaked); this.denyT -= dt; $('hud').classList.toggle('deny', this.denyT > 0);
     this.set('cells', c.installed.size ? Array.from({ length: c.energyMax }, (_, i) => { const v = Math.min(1, Math.max(0, c.energy - i)); return `<div class="cell ${v < 1 ? 'part' : ''}"><i style="width:${Math.round(v * 15) / 15 * 100}%"></i></div>`; }).join('') : '');
     this.set('mods', [...c.installed].map(id => `<span class="${id}">${IMPLANTS[id].name}</span>`).join(' + '));
     const p = this.screen ? null : g.prompt, el = $('prompt');

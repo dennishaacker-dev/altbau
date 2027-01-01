@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { H, K, L, roomAt, type Wall } from '../sim/level';
+import { D, H, K, L, roomAt, type Wall } from '../sim/level';
 import type { Find, Game } from '../sim/game';
 import { PPM, rng } from './pix';
 import { cityTexture, gliderTexture, makeMaterials, type Mats } from './textures';
 import type { Fx } from './fx';
 import { LightPool } from './lights';
 import { Rooms } from './rooms';
+import { Roofs } from './roofs';
 
 /** Vorderkante der Wände am Weg */
 export const WALL_Z = -1.95;
@@ -50,6 +51,8 @@ export class Batch {
     for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]); }
     this.tube(pts, r, m, 4);
   }
+  /** Alles um `dy` versetzt in einen anderen Stapel geben */
+  moveInto(o: Batch, dy: number) { for (const [m, gs] of this.parts) for (const g of gs) { g.translate(0, dy, 0); o.add(g, m); } }
   build(into: THREE.Object3D) {
     for (const [m, gs] of this.parts) {
       const mesh = new THREE.Mesh(mergeGeometries(gs), m);
@@ -81,6 +84,7 @@ export class World {
   private cars: { o: THREE.Group; v: number; x0: number; x1: number }[] = [];
   pool: LightPool;
   private rooms: Rooms;
+  private roofs: Roofs;
   private front: [THREE.Light, number][] = [];
   private sun!: THREE.DirectionalLight;
   private core = 0;
@@ -195,7 +199,7 @@ export class World {
     s.add(lb, this.lockerDoor);
     this.pool.defs.push({ x: L.locker.x, y: L.locker.y + 1.1, z: -0.5, color: 0xffa040, k: 12, dist: 5, on: () => this.core });
 
-    const finds: [Find, number, { x: number; y: number }, number, number][] = [['shard', 0x38e8ff, L.shard, 0.9, 0], ['chip', 0xffb040, L.chip, 1.05, -0.7], ['shard2', 0x38e8ff, H.shard, 0.9, 0], ['shard3', 0x38e8ff, K.shard, 0.9, 0], ['servos', 0x40ffe0, K.servos, 1.25, -0.9]];
+    const finds: [Find, number, { x: number; y: number }, number, number][] = [['shard', 0x38e8ff, L.shard, 0.9, 0], ['chip', 0xffb040, L.chip, 1.05, -0.7], ['shard2', 0x38e8ff, H.shard, 0.9, 0], ['shard3', 0x38e8ff, K.shard, 0.9, 0], ['servos', 0x40ffe0, K.servos, 1.25, -0.9], ['shard4', 0x38e8ff, D.shard, 0.9, 0], ['skin', 0xff70c0, D.skin, 1.5, -1.2]];
     for (const [id, c2, q, up, z] of finds) {
       const g = new THREE.Group(), col = new THREE.Color(c2).multiplyScalar(4);
       const a = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: col })); a.scale.y = 1.6; g.add(a);
@@ -210,17 +214,19 @@ export class World {
     this.lights();
     const far = new Batch(); for (const q of L.walls) if (q.x0 > 100) this.wall(far, q); far.build(s);
     this.rooms = new Rooms(this);
+    this.roofs = new Roofs(this);
   }
 
   /** Umbaustation: dort wechselt man Implantate und speichert */
-  station(b: Batch, x: number) {
-    const m = this.mats;
+  station(b: Batch, x: number, y = 0) {
+    const m = this.mats, into = b, up = y; b = new Batch();
     b.box(x - 1.5, 0.15, -4.5, x + 1.5, 2.9, -2.6, m.machine, m.dark, true);
     b.box(x - 1.05, 0, -1.3, x + 1.05, 0.06, 0.95, m.hazard, m.floorTop);
     for (const q of [-1, 1]) { b.box(x + q * 1.3 - 0.13, 0, -2.6, x + q * 1.3 + 0.13, 3, -2.3, m.post); b.box(x + q * 1.3 - 0.05, 0.4, -2.3, x + q * 1.3 + 0.05, 2.7, -2.25, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 3.6, 3.2) })); b.cable([x + q * 1.1, 2.9, -2.6], [x + q * 2.2, 5, -4], 0.5, m.dark, 0.05); }
     b.box(x - 1, 3.15, -2.7, x + 1, 3.15 + 18 / PPM, -2.6, m.neonB, undefined, true);
     b.tube([[x + 0.9, 2.8, -2.3], [x + 0.75, 2.2, -1.2], [x + 0.5, 2.35, -0.7]], 0.07, m.yellow, 8);
-    this.pool.defs.push({ x, y: 1.9, z: -1.2, color: 0x30f0dc, k: 18, dist: 7 }); this.fx.halo(x, 1.7, -2.1, 5, 0x30f0dc, 0.28);
+    b.moveInto(into, up);
+    this.pool.defs.push({ x, y: 1.9 + up, z: -1.2, color: 0x30f0dc, k: 18, dist: 7 }); this.fx.halo(x, 1.7 + up, -2.1, 5, 0x30f0dc, 0.28);
   }
 
   strut(b: Batch, x0: number, y0: number, x1: number, y1: number, z: number, m: THREE.Material) {
@@ -299,8 +305,9 @@ export class World {
   }
 
   /** Unregelmäßige Schneekante aus kleinen Blöcken im Pixelraster */
-  private snowCap(b: Batch, x0: number, x1: number, y: number, z0: number, z1: number, fill = 0.85) {
-    if (x0 > 100) return; // drinnen liegt kein Schnee
+  snowCap(b: Batch, x0: number, x1: number, y: number, z0: number, z1: number, fill = 0.85) {
+    if (x0 > 100 && x0 < 280) return; // drinnen liegt kein Schnee
+    if (x0 < 363 && x1 > 363.5 && y < 6) x1 = 363;
     const r = rng(Math.abs(x0 * 131 + y * 977) | 0); let h = 1;
     if (z1 - z0 > 0.75) {
       // Tiefe Flächen: einzelne Schollen statt durchgehender Streifen, zur Rückseite hin dichter
@@ -337,7 +344,7 @@ export class World {
   }
 
   private sky() {
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(700, 120), new THREE.ShaderMaterial({
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(1100, 120), new THREE.ShaderMaterial({
       depthWrite: false, fog: false,
       vertexShader: `varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
       fragmentShader: /* glsl */`varying vec3 w;void main(){float h=clamp((w.y+14.)/62.,0.,1.);
@@ -358,8 +365,8 @@ export class World {
           float k=smoothstep(4.,${(30 - z * 0.5).toFixed(1)},x);float l=dot(c.rgb,vec3(.4,.4,.2));
           gl_FragColor=vec4(mix(c.rgb,l*vec3(.45,.95,1.1),k)+texture2D(e,u).rgb*1.5,1.);}`,
       });
-      const q = new THREE.Mesh(new THREE.PlaneGeometry(500, h * sc), mat);
-      q.position.set(90, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(760, h * sc), mat);
+      q.position.set(150, h * sc / 2 - 9 + y, z); q.renderOrder = -9 + z / -100; this.scene.add(q);
     }
     // Fliegender Verkehr
     for (const [x, y, z, v, c] of [[-20, 11, -34, 5, 0xffc080], [10, 14, -34, 6, 0xffc080], [30, 9, -22, -4, 0xff3020], [-5, 16, -50, -7, 0xff3020], [40, 12.5, -34, 5.5, 0xffc080]]) {
@@ -444,10 +451,11 @@ export class World {
 
   update(g: Game, dt: number, t: number, camX: number, camY: number) {
     // Grundhelligkeit und Nebel je Raum
-    const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34 }[room];
+    const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95 }[room];
     for (const [l, k] of this.front) l.intensity = k * dim;
-    (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : 0x12262b);
-    this.rooms.update(g, t);
+    (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : room === 'dach' ? 0x1d2226 : 0x12262b);
+    this.rooms.update(g, t); this.roofs.update(g, dt, t);
+    this.fx.gust.value -= dt * g.wind * 13;
     const k = g.doorOpen, lift = g.player.state === 'force' ? Math.max(0, (k - 0.25) / 0.75) : k;
     this.shutter.position.y = L.wall.door / 2 + lift * lift * 1.95 + (k > 0 && k < 1 ? Math.sin(t * 90) * 0.008 : 0);
     this.lockerDoor.rotation.y = -Math.max(0, g.lockerOpen - 0.3) / 0.7 * 2.1;

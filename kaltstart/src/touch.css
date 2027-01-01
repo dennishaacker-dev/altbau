@@ -13,6 +13,7 @@ html.touch, html.touch body { touch-action: none; user-select: none; -webkit-use
 #touch [data-b=use].hint.on { background: var(--amber); color: #10171a; }
 #touch [data-b=melee] { right: 110px; bottom: 96px; }
 #touch [data-b=shoot] { right: 198px; bottom: 34px; border-color: #ff5a3aaa; }
+#touch [data-b=cloak] { right: 194px; bottom: 112px; border-color: #f29ac4aa; }
 #touch [data-b=menu] { right: 14px; top: 12px; width: 46px; height: 46px; font-size: 22px; }
 
 html.touch { font-size: 20px; }
@@ -23,6 +24,7 @@ html.touch .cell { width: 24px; height: 10px; }
 html.touch #msg { bottom: auto; top: 44px; max-width: 62vw; }
 html.touch .slot { padding: 6px 12px 8px; margin-bottom: 6px; }
 html.touch .slot p { font-size: 18px; margin-top: 2px; }
+html.touch .slot:not(.sel) p { display: none; }
 html.touch .slot.empty { display: none; }
 html.touch .box h2 { font-size: 32px; }
 html.touch .load { margin: 8px 0 10px; }
@@ -39,6 +41,7 @@ html.touch .finds li { padding: 4px 0; }
   html.touch #touch [data-b=use] { bottom: 182px; }
   html.touch #touch [data-b=melee] { bottom: 156px; }
   html.touch #touch [data-b=shoot] { right: 32px; bottom: 262px; }
+  html.touch #touch [data-b=cloak] { right: 116px; bottom: 236px; }
   html.touch #msg { top: calc(80vw + 10px); max-width: 94vw; }
   html.touch #panel { background: linear-gradient(0deg, #05070a calc(100% - 82vw), transparent); }
   html.touch #panel.title { align-items: flex-start; padding: calc(80vw + 12px) 24px 0; }

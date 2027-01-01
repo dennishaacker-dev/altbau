@@ -73,6 +73,10 @@ export class Sound {
       case 'alert': [740, 1110].forEach((h, i) => this.tone(h, h, 0.11, 0.18, 'square', i * 0.1)); break;
       case 'hurt': this.tone(210, 75, 0.45, 0.2, 'sawtooth'); this.burst(700, 0.8, 0.4, 0.12); break;
       case 'die': this.tone(160, 32, 0.6, 0.9, 'sawtooth'); this.burst(400, 0.6, 0.4, 0.5); break;
+      case 'cloak': this.tone(320, 1250, 0.1, 0.35, 'sine'); this.burst(5200, 2, 0.12, 0.4, 'bandpass', 1500); break;
+      case 'uncloak': this.tone(1100, 280, 0.08, 0.28, 'sine'); this.burst(1500, 2, 0.1, 0.25, 'bandpass', 4200); break;
+      case 'alarm': for (const d of [0, 0.3, 0.6]) { this.tone(880, 880, 0.12, 0.14, 'square', d); this.tone(660, 660, 0.12, 0.14, 'square', d + 0.15); } this.tone(90, 34, 0.8, 0.3); break;
+      case 'gust': this.burst(260, 0.8, 0.5, 3.4, 'bandpass', 900); break;
       case 'steam': this.burst(3400 * r, 0.5, 0.16, 1.1, 'bandpass', 2200); break;
       case 'enter': this.tone(70, 48, 0.25, 0.5); this.burst(300, 0.7, 0.15, 0.5); break;
       case 'checkpoint': this.tone(440, 660, 0.07, 0.4, 'triangle'); break;

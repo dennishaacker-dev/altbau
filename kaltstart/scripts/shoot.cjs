@@ -7,6 +7,7 @@ const SCENES = {
   wall: at(17.2, 0, { arm: 1 }), cat: at(23.5, 5.2, { legs: 1 }), chamber: at(23.5, 0, { arm: 1 }), gate: at(36.5), guard: at(41.0, 0, { low: 1 }), ramp: at(49, 0, { fight: 1 }), cover: at(47, 0, { cover: 1 }), peek: at(47, 0, { cover: 1, fight: 1 }), gcover: at(43.2, 0, { gcover: 1 }), tunnel: at(53, 0, { low: 1 }), shield: at(64.3, 0, { arm: 1, fight: 1 }), gantry: at(50, 6.4, { legs: 1 }), exit: at(70.3),
   hlift: at(124), hdock: at(129.5), hatch: at(133, 0, { arm: 1 }), hmid: at(142, 2.6), hgate: at(153), hwalk: at(139, 9), hledge: at(125, 13.9, { legs: 1 }),
   kdrop: at(249.8), kjet: at(244.6, 0, { time: 0.6 }), kwall: at(240.5), kjets: at(235.5, 0, { time: 0.5 }), kcrawl: at(230, 0, { low: 1, time: 0.6 }), kguard: at(221), kservo: at(212.3), kshaft: at(203.9), kup: at(202.6, 4.9, { legs: 1 }), map: at(224, 0, { map: 1 }),
+  dstart: at(303.5), dgap: at(313.6 - 3, 0, { time: 1 }), dgun: at(317.5, 2.25), dsign: at(329.5, 0.6), dhigh: at(338.5, 5.4), dperch: at(348.6, 5.4), dshield: at(356, 4.4), dskin: at(364, 4.4), dgate: at(371, 4.4, { skin: 1 }), dcloak: at(375.5, 4.4, { skin: 1, cloak: 1 }), dalarm: at(372.6, 4.4, { skin: 1 }), dockall: at(368, 4.4, { arm: 1, legs: 1, dock: 1, all: 1 }), hgate2: at(152.5, 0, { skin: 1 }),
 };
 (async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -25,9 +26,11 @@ const SCENES = {
       if (s.cover) { q.set('cover'); q.outT = s.fight ? 9 : 0; q.t = 1; q.z = s.fight ? -0.7 : -1.5; }
       if (s.gcover) { const g = k.game.guards[0]; Object.assign(g, { mode: 'fight', see: 1, x: 47, z: -1.5, lastX: 43, spot: { x: 47, y: 0 }, face: -1, rest: 9, rounds: 2, state: 'cover', t: 1 }); }
       if (s.fight) { q.drawnT = 9; q.shotT = 0.05; for (const g of k.game.guards) { g.mode = 'fight'; g.see = 1; g.lastX = s.x; } }
-      k.game.cyber.installed = new Set([s.arm && 'arm', s.legs && 'legs'].filter(Boolean));
+      k.game.cyber.installed = new Set([s.arm && 'arm', s.legs && 'legs', s.skin && 'skin'].filter(Boolean));
+      if (s.all) { k.game.cyber.owned = new Set(['arm', 'legs', 'skin']); k.game.cyber.capacity = 4; }
+      q.cloaked = !!s.cloak; if (s.skin) k.game.cyber.owned.add('skin');
       k.game.time = s.time ?? k.game.time;
-      if (s.map) { for (const r of ['zone', 'halle', 'tunnel']) k.game.visited.add(r); k.game.open.add('hatch'); k.ui.show('pause', k.game, k.input); }
+      if (s.map) { for (const r of ['zone', 'halle', 'tunnel', 'dach']) k.game.visited.add(r); k.game.open.add('hatch'); k.ui.show('pause', k.game, k.input); }
       if (s.dock) { k.game.docked = true; q.set('use'); k.onEvent('dock'); }
       k.look.set(s.x + 1.3, s.y + 2.95, 0);
       for (let i = 0; i < 24; i++) k.hero.update(q, k.game.cyber, 0.03, i * 0.03, { getRenderTarget() {}, setRenderTarget() {}, setClearAlpha() {}, getClearAlpha() {}, clear() {}, render() {}, shadowMap: {} }, q.x, q.y);

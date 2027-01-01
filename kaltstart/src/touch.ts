@@ -17,7 +17,7 @@ export function initTouch(input: Input, onLayout: () => void, unlockAudio: () =>
   el.innerHTML = `<div id="zone"><div id="ring"><i></i></div></div>
     <button data-b="use" aria-label="Benutzen">X</button><button data-b="roll" aria-label="Rollen">B</button>
     <button data-b="jump" aria-label="Springen">A</button><button data-b="melee" aria-label="Schlagen">Y</button>
-    <button data-b="shoot" aria-label="Schießen">R</button><button data-b="menu" aria-label="Pause">II</button>`;
+    <button data-b="shoot" aria-label="Schießen">R</button><button data-b="cloak" aria-label="Tarnhaut">T</button><button data-b="menu" aria-label="Pause">II</button>`;
   document.body.append(el);
   const zone = el.querySelector<HTMLElement>('#zone')!, ring = el.querySelector<HTMLElement>('#ring')!, knob = ring.querySelector<HTMLElement>('i')!;
   const v = input.virtual, R = 46;
@@ -60,7 +60,9 @@ export function initTouch(input: Input, onLayout: () => void, unlockAudio: () =>
   });
 
   let shown = true;
-  return (playing: boolean, canUse: boolean) => {
+  const skin = el.querySelector<HTMLElement>('[data-b=cloak]')!;
+  return (playing: boolean, canUse: boolean, hasSkin: boolean) => {
+    skin.style.visibility = hasSkin ? '' : 'hidden';
     const show = playing && input.device === 'touch';
     if (show !== shown) {
       shown = show; el.style.display = show ? '' : 'none';

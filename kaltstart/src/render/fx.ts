@@ -10,6 +10,8 @@ const VERT = /* glsl */`varying vec2 vUv;varying vec3 vW;void main(){vUv=uv;vec4
 
 export class Fx {
   time = { value: 0 };
+  /** Vom Wind zurückgelegter Weg der Flocken */
+  gust = { value: 0 };
   group = new THREE.Group();
   private snow: THREE.Points;
   private burst: THREE.Points;
@@ -25,15 +27,15 @@ export class Fx {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(rnd, 3));
     this.snow = new THREE.Points(g, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { t: this.time, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
-      vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px;uniform vec3 cam;varying float vA;varying vec3 vC;
+      uniforms: { t: this.time, gu: this.gust, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
+      vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px,gu;uniform vec3 cam;varying float vA;varying vec3 vC;
         void main(){vec3 p=position;
-          p.x+=-t*(1.2+rnd.x*1.6)+sin(t*.9+rnd.y*40.)*.35;p.y-=t*(.9+rnd.z*1.1);
+          p.x+=-t*(1.2+rnd.x*1.6)+sin(t*.9+rnd.y*40.)*.35+gu*(.7+rnd.y*.6);p.y-=t*(.9+rnd.z*1.1);
           p.x=cam.x-15.+mod(p.x-cam.x,30.);p.y=cam.y-8.+mod(p.y-cam.y,16.);
           vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;
           gl_PointSize=max(1.5,px*(rnd.x>.85?2.:1.)/32.*1.1/-m.z);
           // in der überdachten Kammer schneit es nicht
-          float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);inside=max(inside,step(100.,p.x));
+          float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);inside=max(inside,step(100.,p.x)*step(p.x,280.));inside=max(inside,step(363.,p.x)*step(p.y,7.8)*step(-5.,p.z));
           vA=(.35+.5*rnd.y)*(1.-inside);
           vC=mix(vec3(1.3,.72,.42),vec3(.6,.95,1.05),smoothstep(4.,18.,p.x));}`,
       fragmentShader: `varying float vA;varying vec3 vC;void main(){gl_FragColor=vec4(vC,vA);}`,

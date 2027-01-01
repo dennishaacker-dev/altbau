@@ -60,11 +60,7 @@ export class Rooms {
     // Aufzug, Dachtür, Schleuse zum Kontrollturm
     b.box(H.lift - 1.25, 0, -4.8, H.lift + 1.25, 2.9, -2.4, m.lift, undefined, true); for (const x of [-0.9, 0.9]) b.tube([[H.lift + x, 2.9, -3.6], [H.lift + x, 13.5, -3.6]], 0.07, m.pipe);
     b.box(H.roof - 0.9, d.y, -3, H.roof + 0.9, d.y + 2.7, -2.4, m.panelWarm); b.box(H.roof - 0.56, d.y, -2.4, H.roof + 0.56, d.y + 2.25, -2.35, m.door, undefined, true); b.box(H.roof - 0.2, d.y + 2.4, -2.4, H.roof + 0.2, d.y + 2.5, -2.25, m.lampO);
-    b.box(H.gate, 0, -4.5, r, 5, 2, m.panel); b.box(H.gate - 0.1, 0, -1.4, H.gate, 3, 1.1, m.shutter);
-    b.box(H.gate - 2, 3, -3, H.gate, 3.5, 1.1, m.hazard); b.box(H.gate - 2, 0, -3, H.gate, 3, -2.6, m.machine);
-    const pink = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.7, 2.2) });
-    for (let y = 0.35; y < 2.9; y += 0.5) b.box(H.gate - 1.7, y, -2.6, H.gate - 1.66, y + 0.03, 1, pink);
-    for (const q of [0.5, 1, 1.6, 2.2]) b.box(H.gate - q, 0.02, -0.6, H.gate - q + 0.03, 3, -0.57, pink);
+    b.box(H.gate, 3, -4.5, r, 5, 2, m.panel); b.box(H.gate, 0, -4.5, r, 3, -3.2, m.panelWarm); b.box(H.gate + 2.6, 0, -3.2, H.gate + 2.9, 3, -1.9, m.post);
     w.station(b, H.dock);
     b.box(H.dock - 2.6, 0, -5, H.dock + 2.6, 4, -4.5, m.panel);
     for (const [x, t] of [[121.5, 0.4], [134.6, 0.25], [146, 0.3], [158, 0.4]]) b.box(x, -4, 5, x + t, 26, 5.3, m.dark);
@@ -72,8 +68,8 @@ export class Rooms {
 
     const P = (x: number, y: number, z: number, color: number, k2: number, dist: number, seed = 0) => w.pool.defs.push({ x, y, z, color, k: k2, dist, seed });
     for (const [x, y, k2, sd] of [[126, 4.2, 60, 0], [139, 4.3, 60, 0], [150, 2.95, 40, 4], [140.5, 12.6, 60, 0], [127.5, 17, 60, 6]]) w.lamp(x, y, -1.4, 0xa6ecff, k2, sd);
-    P(H.gate - 1.2, 1.6, 0.3, 0xff4aa0, 20, 8); P(H.lift, 2.6, -0.8, 0x49ffb4, 14, 7); P(H.roof, d.y + 2.3, -1.4, 0xff9a40, 14, 7); P(149.5, 7.4, 0, 0xff8a40, 26, 10); P(135.5, 1.2, -1.8, 0xff3a20, 12, 6); P(155, 9, -4, 0xff7a3a, 30, 14); P(130, 8, -4, 0x6fd0e8, 26, 14);
-    w.fx.halo(H.gate - 1, 1.6, 0.4, 5, 0xff4aa0, 0.35); w.fx.halo(H.roof, d.y + 2.5, -1.8, 2, 0xff9a40, 0.5);
+    P(H.gate + 2.5, 2.6, -1, 0x49ffb4, 16, 7); P(H.lift, 2.6, -0.8, 0x49ffb4, 14, 7); P(H.roof, d.y + 2.3, -1.4, 0xff9a40, 14, 7); P(149.5, 7.4, 0, 0xff8a40, 26, 10); P(135.5, 1.2, -1.8, 0xff3a20, 12, 6); P(155, 9, -4, 0xff7a3a, 30, 14); P(130, 8, -4, 0x6fd0e8, 26, 14);
+    w.fx.halo(H.roof, d.y + 2.5, -1.8, 2, 0xff9a40, 0.5);
     for (const x of [123, 133, 143, 153]) { w.fx.beam([x, 15.6], [x + 3.4, 15.6], [x + 4, 0], [x + 9.5, 0], -5, 0x86c8dc, 0.3); w.fx.beam([x + 2, 8], [x + 4.4, 8], [x + 3.6, 0], [x + 8, 0], -4.9, 0x86c8dc, 0.2); }
     w.fx.mist(140, 1.2, -4.9, 42, 5, 0x3c6a72, 0x3c6a72, 0.45, 0.06); w.fx.mist(140, 0.5, 1.4, 42, 3, 0x35626a, 0x35626a, 0.22, 0.1, 0.3); w.fx.mist(140, 11, -7.9, 42, 12, 0x3c6a72, 0x4a7a82, 0.3, 0.04, 0.12);
   }

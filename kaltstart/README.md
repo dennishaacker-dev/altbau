@@ -1,6 +1,6 @@
 # Kaltstart (Arbeitstitel)
 
-2,5D-Pixel-Art-Metroidvania im Browser. Stand: drei verbundene Räume (Wartungshof, Umschlaghalle, Kühltunnel); Halle und Tunnel sind Rohbau.
+2,5D-Pixel-Art-Metroidvania im Browser. Stand: vier verbundene Räume (Wartungshof, Umschlaghalle, Kühltunnel, Dächer). Der Kontrollturm fehlt noch; an seinem Eingang endet die Fassung.
 
 Man spielt eine Person, die Pakete ausliefert und mit einer Sendung in eine Verschwörung gerät: Der ganze Sektor will das Paket.
 
@@ -24,13 +24,15 @@ npm run build    # alles in einer einzigen dist/index.html
 | Benutzen | X | E |
 | Schlagen, von hinten ausschalten | Y | J |
 | Schießen | RT | L oder F |
+| Tarnhaut an/aus | LB oder LT | Q oder C |
 | Pause und Karte | Menü / Ansicht | Esc, M oder Tab |
 
 ## Cyberware
 
 - **Belastung** begrenzt, was gleichzeitig eingebaut ist (anfangs 3, jedes Modul kostet 2).
 - **Energie** begrenzt, wie oft man ein Modul einsetzt. Sie lädt sich am Boden auf.
-- Den Kraftarm hat man von Anfang an, die Beinservos liegen im Kühltunnel (`owned`).
+- Den Kraftarm hat man von Anfang an, die Beinservos liegen im Kühltunnel, die Tarnhaut im Hochhaus hinter den Dächern (`owned`). Mit Neuralchip passen zwei von dreien.
+- Tarnhaut: schaltbar, zieht 0,7 Energie je Sekunde. Wachen und Lichtschranken sehen einen nicht, Schritte hört man trotzdem. Schießen, Schlagen und Treffer beenden sie.
 - Beinservos: Sprungtaste halten, kostet 1 Energie. Kraftarm: Tore und Spinde, kostet 2.
 - Im Kampf: Rolle halten zündet mit Beinservos einen Hechtsprung (1), Schlag halten mit Kraftarm einen schweren Hieb, der Schilde zerbricht (1).
 
@@ -38,10 +40,11 @@ npm run build    # alles in einer einzigen dist/index.html
 
 Kartenentwurf: `design/karte.html`, dazu `node design/karte-pruefen.mjs` (sucht Sackgassen).
 
-- Alle Räume liegen in **einer** Welt weit auseinander (Hof ab x = -20, Halle ab 120, Tunnel ab 202). `roomAt(x)` sagt, wo man ist; nur Wachen des aktuellen Raums denken.
-- Neuer Raum: Maße und Kollision in `src/sim/level.ts` (`ROOMS`, `WAYS`, `makeSolids`), Aussehen in `src/render/rooms.ts`, Kartenfeld in `src/map.ts`.
+- Alle Räume liegen in **einer** Welt weit auseinander (Hof ab x = -20, Halle ab 120, Tunnel ab 202, Dächer ab 300). `roomAt(x)` sagt, wo man ist; nur Wachen des aktuellen Raums denken.
+- Neuer Raum: Maße und Kollision in `src/sim/level.ts` (`ROOMS`, `WAYS`, `makeSolids`), Aussehen in `src/render/rooms.ts` und `roofs.ts`, Kartenfeld in `src/map.ts`.
 - Übergänge (`WAYS`): gehend, aus dem Schacht kletternd oder fallend. Geöffnetes bleibt offen (`Game.open`).
 - Gespeichert wird an Stationen, beim Raumwechsel und bei Funden, im Browser unter `kaltstart-1`.
+- Böen auf den Dächern: `windAt`. Lichtschranken: `GATES`, wer sichtbar hineinläuft, löst Alarm und ein Schott aus.
 - Dampfdüsen: `STEAM`, Takt über `steamAt`.
 
 ## Wachen

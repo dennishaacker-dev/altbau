@@ -52,7 +52,7 @@ resize();
 
 const look = new THREE.Vector3(L.start.x + 3, 2.4, 0);
 let hold = 0, shake = 0, hit = 0, zoom = 1, time = 0;
-const WHITE = new THREE.Color(0.8, 0.9, 1), DUST = new THREE.Color(0.5, 0.36, 0.28), BLOOD = new THREE.Color(0.55, 0.05, 0.04), CYAN = new THREE.Color(0.6, 4, 4.4), SPARK = new THREE.Color(6, 2.6, 0.6);
+const WHITE = new THREE.Color(0.8, 0.9, 1), DUST = new THREE.Color(0.5, 0.36, 0.28), BLOOD = new THREE.Color(0.55, 0.05, 0.04), CYAN = new THREE.Color(0.6, 4, 4.4), SPARK = new THREE.Color(6, 2.6, 0.6), PINK = new THREE.Color(4, 0.9, 2.4);
 
 function onEvent(e: GameEvent) {
   const p = game.player;
@@ -74,11 +74,13 @@ function onEvent(e: GameEvent) {
     case 'kill': case 'takedown': case 'break': shake = 0.16; hold = 0.09; input.rumble(0.7, 0.5, 160); break;
     case 'hurt': shake = 0.2; hit = 1; input.rumble(0.9, 0.6, 220); break;
     case 'die': shake = 0.3; hit = 1.5; input.rumble(1, 1, 450); break;
-    case 'dock': input.clear(); ui.note = ''; ui.sel = game.cyber.owned.has('legs') && !game.cyber.has('legs') ? 'legs' : 'arm'; ui.show('dock', game, input); break;
+    case 'dock': input.clear(); ui.note = ''; ui.sel = [...game.cyber.owned].reverse().find(id => !game.cyber.has(id)) ?? 'arm'; ui.show('dock', game, input); break;
     case 'save': writeSave(game.save()); break;
     case 'enter': look.set(p.x + p.face * 1.3, Math.max(FLOOR, p.y) + 2.95, 0); break;
-    case 'exit': writeSave(null); ui.saved = false; ui.show('end', game, input); break;
+    case 'exit': writeSave(game.save()); input.clear(); ui.show('end', game, input); break;
     case 'respawn': hit = 1; break;
+    case 'cloak': case 'uncloak': fx.emit(26, p.x, p.y + 0.9, 1.1, 0, 0.3, 1.6, PINK, 0.4, 1); input.rumble(0.1, 0.5, 120); break;
+    case 'alarm': shake = 0.15; input.rumble(0.8, 0.4, 260); break;
   }
 }
 
@@ -92,7 +94,8 @@ ui.onNew = () => {
 };
 ui.onGo = () => {
   sound.start(); input.clear();
-  if (ui.screen === 'end' || (ui.screen === 'title' && !ui.saved)) { ui.onNew(); return; }
+  if (ui.screen === 'end') { game.resume(); look.set(game.player.x, 2.95, 0); }
+  if ((ui.screen === 'title' && !ui.saved)) { ui.onNew(); return; }
   if (ui.screen === 'title') { const s = readSave(); if (s) begin(Game.load(s)); }
   ui.show(null, game, input);
 };
@@ -106,13 +109,13 @@ ui.onLeave = () => { game.undock(); writeSave(game.save()); ui.show(null, game, 
 
 function menus() {
   if (ui.screen === 'dock') {
-    if (input.hit('up') || input.hit('down')) { ui.sel = ui.sel === 'arm' && game.cyber.owned.has('legs') ? 'legs' : 'arm'; ui.note = ''; sound.play('ui'); }
+    if (input.peek('up') || input.hit('down')) { const own = [...game.cyber.owned], n = own.length; ui.sel = own[(own.indexOf(ui.sel) + (input.hit('up') ? n - 1 : 1)) % n]; ui.note = ''; sound.play('ui'); }
     if (input.hit('jump') || input.hit('use')) ui.onPick(ui.sel);
     if (input.hit('roll') || input.hit('menu')) ui.onLeave();
   } else if (ui.screen) {
     const back = ui.screen === 'pause' && input.hit('menu');
     if (input.hit('jump') || back) ui.onGo();
-    else if (ui.screen === 'title' && ui.saved && input.hit('use')) ui.onNew();
+    else if ((ui.screen === 'end' || (ui.screen === 'title' && ui.saved)) && input.hit('use')) ui.onNew();
   } else if (input.hit('menu')) { input.clear(); ui.show('pause', game, input); }
   ui.render(game, input);
 }
@@ -127,7 +130,7 @@ function simulate(dt: number) {
   while (acc >= DT) {
     acc -= DT;
     const i = input.intent();
-    if (!first) i.jumpPressed = i.rollPressed = i.usePressed = i.meleePressed = i.shootPressed = false;
+    if (!first) i.jumpPressed = i.rollPressed = i.usePressed = i.meleePressed = i.shootPressed = i.cloakPressed = false;
     first = false;
     for (const e of [...game.step(i)]) onEvent(e);
     if (ui.screen) { acc = 0; break; }
@@ -199,7 +202,7 @@ function draw(dt: number) {
 /** `render: false` rechnet nur die Spiellogik, für schnelle Testdurchläufe */
 function frame(dt: number, render = true) {
   time += dt; input.poll(); menus(); simulate(dt); if (render) draw(dt);
-  touch(ui.screen === null, !!game.prompt?.ok); // TOUCH
+  touch(ui.screen === null, !!game.prompt?.ok, game.cyber.has('skin')); // TOUCH
 }
 
 ui.show('title', game, input);

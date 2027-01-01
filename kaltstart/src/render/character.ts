@@ -29,7 +29,7 @@ export class Character {
   private root = new THREE.Group();
   private hips = new THREE.Group(); private chest = new THREE.Group(); private head = new THREE.Group();
   private j: Record<'lt' | 'lk' | 'lf' | 'rt' | 'rk' | 'rf' | 'la' | 'le' | 'ra' | 're', THREE.Group>;
-  private legParts: THREE.Object3D[] = []; private armParts: THREE.Object3D[] = []; private skinArm: THREE.Object3D[] = [];
+  private legParts: THREE.Object3D[] = []; private armParts: THREE.Object3D[] = []; private skinArm: THREE.Object3D[] = []; private tarnParts: THREE.Object3D[] = [];
   private servoGlow = glow(0.3, 3.4, 3.6); private armGlow = glow(4.5, 1.7, 0.3);
   private meshes: { m: THREE.Mesh; mat: THREE.Material }[] = [];
   private hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -66,11 +66,22 @@ export class Character {
     this.cam.layers.set(CHAR_LAYER);
 
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.ShaderMaterial({
-      uniforms: { m: { value: this.rt.texture }, px: { value: 1 / RT }, hit: { value: 0 }, shade: { value: 1 } },
+      uniforms: { m: { value: this.rt.texture }, px: { value: 1 / RT }, hit: { value: 0 }, shade: { value: 1 }, cloak: { value: 0 }, t: { value: 0 } },
       vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       // Helligkeit in Stufen mit leichtem Dithering: gemalte Farbflächen statt glattem 3D-Licht
-      fragmentShader: /* glsl */`uniform sampler2D m;uniform float px,hit,shade;varying vec2 u;
-        void main(){vec4 c=texture2D(m,u);
+      fragmentShader: /* glsl */`uniform sampler2D m;uniform float px,hit,shade,cloak,t;varying vec2 u;
+        void main(){
+          // Tarnhaut: Umriss flimmert, Inneres löst sich pixelweise auf
+          vec2 g=floor(u/px);float wob=cloak*step(.55,sin(g.y*.55+t*9.)*sin(g.y*.13-t*4.))*px*2.;
+          vec4 c=texture2D(m,u+vec2(wob,0.));
+          if(cloak>.01){
+            float n=fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5);
+            if(n<cloak){
+              float e=c.a<.5?max(max(texture2D(m,u+vec2(px,0.)).a,texture2D(m,u-vec2(px,0.)).a),max(texture2D(m,u+vec2(0.,px)).a,texture2D(m,u-vec2(0.,px)).a)):0.;
+              if(e>.5){gl_FragColor=vec4(vec3(1.5,.55,1.05)*(.7+.45*sin(g.y*.3-t*7.)),.9);return;}
+              if(c.a<.5)discard;
+              gl_FragColor=vec4(c.rgb*.5+vec3(.1,.16,.2),.22+.25*step(.97,fract(g.y*.06-t*.9)));return;}
+          }
           if(c.a<.5){
             float n=max(max(texture2D(m,u+vec2(px,0.)).a,texture2D(m,u-vec2(px,0.)).a),max(texture2D(m,u+vec2(0.,px)).a,texture2D(m,u-vec2(0.,px)).a));
             if(n<.5)discard;gl_FragColor=vec4(.006,.007,.01,.62);return;}
@@ -117,6 +128,7 @@ export class Character {
     add(chest, cyl(0.135, 0.165, 0.13, 1, 1.15), fur, -0.02, 0.48, 0, 0.12); add(chest, box(0.11, 0.1, 0.3), fur, -0.1, 0.5, 0, 0.25);
     for (const z of [-0.2, 0.2]) add(chest, new THREE.IcosahedronGeometry(0.088, 1), coat, 0, 0.4, z);
     add(chest, box(0.05, 0.3, 0.2), coatD, -0.14, 0.24, 0);
+    if (hero) for (const z of [-0.12, 0, 0.12]) this.tarnParts.push(add(chest, box(0.03, 0.3, 0.02), glow(2.6, 0.7, 1.7), 0.172, 0.22, z));
     if (hero) { // Kuriertasche mit dem Paket
       add(chest, box(0.15, 0.27, 0.25), leather, -0.23, 0.2, 0, 0.1); add(chest, box(0.16, 0.05, 0.27), metal, -0.235, 0.27, 0, 0.1); add(chest, box(0.155, 0.03, 0.1), glow(2.4, 1.1, 0.25), -0.235, 0.16, 0, 0.1);
       add(chest, box(0.03, 0.44, 0.05), leather, 0.155, 0.24, 0.02, 0, );
@@ -297,7 +309,7 @@ export class Character {
 
     this.quad.position.set(rx, ry + MID, 0.06 + player.z);
     // im Schatten unter dem Vordach
-    const uni = (this.quad.material as THREE.ShaderMaterial).uniforms; uni.shade.value = 1 - 0.5 * Math.min(1, Math.max(0, (-player.z - 0.7) / 0.8));
+    const uni = (this.quad.material as THREE.ShaderMaterial).uniforms; uni.cloak.value += ((hero && (player as { cloaked?: boolean }).cloaked ? 1 : 0) - uni.cloak.value) * (1 - Math.exp(-9 * dt)); if (uni.cloak.value < 0.01) uni.cloak.value = 0; uni.t.value = time % 100; uni.shade.value = 1 - 0.5 * Math.min(1, Math.max(0, (-player.z - 0.7) / 0.8));
     (this.quad.material as THREE.ShaderMaterial).uniforms.hit.value = Math.max(0, 1 - player.hitT / 0.14) * 0.85;
     this.visor.color.setRGB(6, 0.7, 0.3).multiplyScalar(player.state === 'dead' ? Math.max(0.03, 1 - player.t) : 1);
     const boost = Math.max(0, 1 - player.servoT / 0.5), energy = cyber?.energy ?? 0, legs = !!cyber?.has('legs'), arm = !!cyber?.has('arm'), ready = energy >= 1 ? 1 : 0.15;
@@ -312,6 +324,7 @@ export class Character {
     this.acc %= 1 / FPS;
     for (const o of this.legParts) o.visible = legs;
     for (const o of this.armParts) o.visible = arm;
+    for (const o of this.tarnParts) o.visible = !!cyber?.has('skin');
     for (const o of this.skinArm) o.visible = !arm;
     const baton = (this.look === 'shield' && !player.aiming) || (player.state === 'melee' && player.move === 'baton');
     this.gunMesh.visible = hero ? player.aiming || player.state === 'cover' : !baton; this.batonMesh.visible = !hero && baton;

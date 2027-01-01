@@ -64,3 +64,5 @@ h1 { font-size: clamp(72px, 12vw, 168px); line-height: .8; font-weight: 400; let
 /* In der Pause gehört der Platz der Karte */
 #panel.title:has(.map) { background: #05070ae6; align-items: center; padding-bottom: 0; } #panel:has(.map) h1 { font-size: clamp(44px, 6vw, 84px); } #panel:has(.map) .sub { max-width: 60ch; margin: 10px 0 14px; } #panel:has(.map) :is(.keys, .hint) { display: none; }
 @media (max-height: 480px) { .go.new { display: inline-block; margin: 0 0 0 44px; } #panel.title h1 { font-size: 72px; } #panel.title:not(:has(.map)) { padding-bottom: 20px; } #panel:has(.map) h1 { display: none; } .map { max-height: 52vh; } }
+#mods .skin { color: #f29ac4; }
+#hud.cloak .cell { border-color: #f29ac4; } #hud.cloak .cell i { background: #f29ac4; box-shadow: 0 0 10px #f29ac499; }

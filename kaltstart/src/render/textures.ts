@@ -131,6 +131,7 @@ export function makeMaterials() {
     hazard: new Pix(30, 30, 0, 21).hazard(0, 0, 30, 30).noise(0.2).mat(),
     warn: sign('HOCHSPANNUNG', 0x1b1a18, 0xb98a1d).mat(), sector: sign('SEKTOR 7', 0xd8d2c0, 0x6d2a1e).mat(),
     neonA: neon('ERSATZTEILE', 0xff4a22).mat({ glow: 3.2 }), neonB: neon('KALIBRIERUNG', 0x2fe6d0, 1).mat({ glow: 3 }), neonC: neon('AUFZUG', 0x49ffb4, 1).mat({ glow: 3 }),
+    neonHotel: neon('HOTEL', 0xff5a9a, 1).mat({ glow: 3 }), neonFood: neon('NUDELN 24H', 0xffa040).mat({ glow: 3 }), neonCorp: neon('NORDSTERN', 0x49c8ff, 1).mat({ glow: 3 }), neonAd: neon('NEUE HAUT', 0xff4a7a).mat({ glow: 3 }),
     neonD: neon('WACHZONE', 0xff3a20).mat({ glow: 3 }), contCold: contCold.mat({ rough: 0.55 }), window: windowP.mat({ glow: 1.6 }), door: door.mat(),
     dark: new THREE.MeshStandardMaterial({ color: 0x0b0f11, roughness: 0.8 }),
     pipe: new THREE.MeshStandardMaterial({ color: 0x4c5654, roughness: 0.45, metalness: 0.5, flatShading: true }),

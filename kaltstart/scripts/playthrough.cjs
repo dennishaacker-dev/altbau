@@ -132,8 +132,52 @@ const { chromium } = require('playwright'), path = require('path');
     }
     must(drive(q => [q.x > 137.6 ? -1 : 0], () => k.game.finds.has('shard2')), 'Fahndungsbefehl gefunden');
     leap(136.5, -1, 13.9, 'Sims per Servosprung');
-    must(drive(q => [q.x > 122.8 ? -1 : 0], q => q.x < 122.9), 'an der Dachtür'); tap(2); must(k.ui.screen === 'end', 'Ende der Fassung');
-    tap(0); must(k.ui.screen === null && k.game.finds.size === 0 && !localStorage.getItem('kaltstart-1'), 'Neustart');
+    must(drive(q => [q.x > 122.8 ? -1 : 0], q => q.x < 122.9), 'an der Dachtür'); tap(2); f(20); must(k.game.room === 'dach', 'auf den Dächern');
+    const calm = () => { const c = k.game.time % 7; return c > 2.3 && c < 5.2; }, drawn = () => k.game.wind;
+    // Läuft an, wartet an der Kante auf Windstille und springt. Gegner werden im Nahkampf gestellt
+    const cross = (edge, land, servo, what) => must(drive((q, i) => {
+      if (q.state === 'hang') return [1, i % 8 < 4 ? [0] : []];
+      if (q.state === 'air') return [1, q.vy > 0 ? [0] : []];
+      if (q.x < edge - 1.9) return [1, Math.abs(q.vx) < 0.1 && i % 12 < 6 ? [0] : []];
+      if (!calm() || (servo && k.game.cyber.energy < 1)) { if (q.x < edge - 1.3 || q.vx < 1) return [q.x > edge - 1.9 ? -0.5 : 0]; }
+      return [1, q.x > edge - 0.5 && i % 4 < 2 ? [0] : []];
+    }, q => q.state === 'ground' && q.x > land, 1500), what);
+    const duel = id => drive((q, i) => {
+      const g = k.game.guards[id], d = g.x - q.x, s = Math.sign(d) || 1;
+      if (k.game.ambush()) return [0, i % 4 < 2 ? [3] : []];
+      if (g.spec.kind === 'shield' && g.state === 'melee' && g.t < 1.4 && Math.abs(d) < 3) return [s, i % 4 < 2 ? [1] : []];
+      const wall = Math.abs(q.vx) < 0.1 && q.state !== 'air' && Math.abs(d) > 1.6;
+      return Math.abs(d) > 1.1 ? [s, [...(i % 9 < 2 ? [7] : []), ...(wall && i % 20 < 10 ? [0] : [])]] : [q.face === s ? 0 : s, g.spec.kind === 'shield' ? (i % 24 < 14 ? [3] : []) : i % 8 < 3 ? [3] : []];
+    }, () => !k.game.guards[id].alive, 700);
+    cross(311, 314.5, false, 'erste Lücke'); duel(6); note('OK   Schütze auf dem zweiten Dach ' + !k.game.guards[6].alive);
+    cross(323, 328.9, true, 'große Lücke mit Servos');
+    leap(329.2, 1, 5.2, 'Werbetafel'); must(drive(q => [q.x < 330.9 ? 1 : 0], () => k.game.finds.has('shard4')), 'Signalprotokoll');
+    must(drive(() => [1], q => q.y < 1 && q.x > 333), 'wieder unten'); leap(336, 1, 5.4, 'Hauswand hinauf');
+    for (let n = 0; n < 4 && k.game.guards[7].alive; n++) duel(7);
+    must(drive((q, i) => [1, q.state === 'hang' || q.state === 'ground' ? (i % 10 < 5 ? [0] : []) : q.vy > 0 ? [0] : []], q => q.y === 8 && q.state === 'ground', 900), 'auf den Ausguck'); duel(8);
+    must(drive(() => [1], q => q.x > 347.9 && q.y < 5.5 && q.grounded), 'Dachkante'); cross(350, 355.6, true, 'letzte Lücke');
+    { let punch = 0; const t0 = k.game.deaths;
+      must(drive((q, i) => {
+        const g = k.game.guards[9], d = g.x - q.x, s = Math.sign(d) || 1, x = Math.abs(d) > 1.2 || q.face !== s ? s : 0;
+        if (punch > 0) { punch--; return [x, punch > 3 ? [3] : []]; }
+        if (g.state === 'melee' && Math.abs(d) < 2.5 && q.state === 'ground') return [s, i % 2 === 0 ? [1] : []];
+        if (g.hot && Math.abs(d) > 1.5) return [s, i % 2 === 0 ? [1] : []];
+        if (Math.abs(d) < 1.5 && q.face === s && q.state === 'ground' && g.state !== 'melee') { punch = 14; return [0, [3]]; }
+        return [x];
+      }, () => !k.game.guards[9].alive || k.game.deaths > t0, 1200) && k.game.deaths === t0, 'Schildträger vor dem Hochhaus'); }
+    must(drive(() => [1], () => k.game.finds.has('skin')), 'Tarnhaut gefunden');
+    must(drive(q => [q.x < 367.6 ? 1 : 0], q => q.x > 367.5), 'Station im Hochhaus'); f(10); tap(2); must(k.ui.screen === 'dock' && k.ui.sel === 'skin', 'Station geöffnet');
+    tap(0); must(!k.game.cyber.has('skin'), 'kein Platz für drei'); tap(13); must(k.ui.sel === 'arm', 'Kraftarm gewählt'); tap(0); tap(12); tap(0); tap(1);
+    must(k.game.cyber.has('skin') && k.game.cyber.has('legs'), 'Tarnhaut statt Kraftarm');
+    drive(() => [1], () => k.game.shut[1] > 0, 200); f(20); must(P().x < 374, 'sichtbar: Schott knallt zu');
+    const sneak = (gate, until, what) => { drive(q => [q.x > gate - 2.9 ? -1 : 0], q => q.x < gate - 2.8, 200); f(150); tap(4); must(P().cloaked, 'getarnt'); must(drive(() => [1], until, 200), what); };
+    sneak(374, q => q.x > 381.2, 'durch die Lichtschranke, an der Wache vorbei'); must(k.game.guards[10].alive, 'Wache hat nichts bemerkt');
+    drive((q, i) => [0, i % 10 < 3 ? [2] : []], () => k.game.room === 'halle', 100); f(50); must(k.game.room === 'halle' && P().y === 5.8, 'Materialschacht in die Halle');
+    if (P().cloaked) tap(4); must(!P().cloaked, 'Tarnung aus'); f(90);
+    must(drive(() => [1], q => q.y === 0 && q.x > 151.5), 'vor dem Kontrollturm');
+    sneak(155.6, () => k.ui.screen === 'end', 'ungesehen in den Turm: Ende der Fassung');
+    must(!!localStorage.getItem('kaltstart-1'), 'Spielstand bleibt');
+    tap(0); must(k.ui.screen === null && k.game.room === 'halle' && !k.game.done, 'weiter erkunden');
     return out;
   }).catch(e => { bad++; return [e.message]; });
   console.log(log.join('\n')); await b.close(); process.exit(bad ? 1 : 0);

@@ -86,17 +86,48 @@ L.walls.push(
   { x0: 222.2, x1: 226.4, y: 0, h: 2.8, look: 'corr', doors: [224.2] },
 );
 
-export type RoomId = 'hof' | 'halle' | 'tunnel';
+/** Dächer: Häuser mit Lücken. `blocks`: von, bis, Dachhöhe */
+export const D = {
+  left: 300, right: 383,
+  blocks: [[300, 311, 0], [314.2, 323, 1.2], [328.6, 337, 0.6], [337, 350, 5.4], [355.4, 383, 4.4]] as [number, number, number][],
+  door: 302.2,
+  vent: { x0: 316.6, x1: 317.8, y: 1.2, h: 1.05 }, vent2: { x0: 339.3, x1: 340.5, y: 5.4, h: 1.05 },
+  sign: { x0: 329.9, x1: 332.3, y0: 4.9, y: 5.2 }, perch: { x0: 343.8, x1: 347.4, y: 8 },
+  /** Ab hier steht man im Hochhaus: Decke, kein Wind */
+  house: 363, ceil: 7.6,
+  skin: { x: 364.8, y: 4.4 }, dock: 368, gate: 374, chute: 381.6, shard: { x: 331, y: 5.2 },
+  /** Kontrollpunkt auf halbem Weg */
+  half: { x: 337.9, y: 5.4 },
+};
+L.walls.push(
+  { x0: 304.4, x1: 308.8, y: 0, h: 2.8, look: 'brick', doors: [306.6] },
+  { x0: 318.4, x1: 322.6, y: 1.2, h: 2.7, look: 'cold' },
+  { x0: 333, x1: 336.6, y: 0.6, h: 2.8, look: 'panel' },
+  { x0: 340.7, x1: 343.6, y: 5.4, h: 2.6, look: 'warm' },
+  { x0: 344.1, x1: 347.1, y: 8, h: 2.7, look: 'corr' },
+  { x0: 356.2, x1: 361.8, y: 4.4, h: 2.9, look: 'panel', doors: [359] },
+  { x0: 375.6, x1: 379.9, y: 4.4, h: 2.7, look: 'machine' },
+);
+/** Böen von rechts: 1 = volle Kraft. Davor kündigen sie sich 0,9 s lang an */
+export function windAt(t: number) {
+  const c = t % 7;
+  return c < 2.3 ? Math.min(1, c / 0.25, (2.3 - c) / 0.25) : c > 6.1 ? 0.25 * (c - 6.1) / 0.9 : 0;
+}
+/** Lichtschranken: Strahlen auf den 2 m vor `x`. Wer sichtbar hineinläuft, löst das Schott aus */
+export const GATES = [{ id: 'hGate', x: H.gate, y: 0 }, { id: 'dGate', x: D.gate, y: 4.4 }];
+
+export type RoomId = 'hof' | 'halle' | 'tunnel' | 'dach';
 export const ROOMS: Record<RoomId, { name: string; left: number; right: number; hint: string }> = {
   hof: { name: 'Wartungshof', left: L.left, right: L.right, hint: '' },
   halle: { name: 'Umschlaghalle', left: H.left, right: H.right, hint: 'UMSCHLAGHALLE. Drei Ausgänge: das Lastentor im Boden, der Sims hoch oben und der Gang mit den Lichtschranken.' },
   tunnel: { name: 'Kühltunnel', left: K.left, right: K.right, hint: 'KÜHLTUNNEL. Der Dampf kommt im Takt. Warte ihn ab oder rolle hindurch.' },
+  dach: { name: 'Dächer', left: D.left, right: D.right, hint: 'DÄCHER. Böen drücken dich im Sprung zurück. Der Schnee verrät sie: Warte, bis er wieder ruhig fällt.' },
 };
-export const roomAt = (x: number): RoomId => (x < 100 ? 'hof' : x < 180 ? 'halle' : 'tunnel');
-export const DOCKS = [L.dock, H.dock, K.dock];
+export const roomAt = (x: number): RoomId => (x < 100 ? 'hof' : x < 180 ? 'halle' : x < 280 ? 'tunnel' : 'dach');
+export const DOCKS = [{ x: L.dock, y: 0 }, { x: H.dock, y: 0 }, { x: K.dock, y: 0 }, { x: D.dock, y: 4.4 }];
 
 /** Ankunft: gehend, aus einem Schacht kletternd (x = Kante) oder fallend */
-export interface Arrival { x: number; y: number; how: 'walk' | 'climb' | 'fall'; face: 1 | -1 }
+export interface Arrival { x: number; y: number; how: 'walk' | 'climb' | 'fall'; face: 1 | -1; /** Boden unter einem Fall */ land?: number }
 export const WAYS = {
   toHalle: { x: H.lift, y: 0, how: 'walk', face: 1 },
   toZone: { x: L.exit, y: 0, how: 'walk', face: -1 },
@@ -104,6 +135,9 @@ export const WAYS = {
   hatchUp: { x: H.hatch.x0, y: 0, how: 'climb', face: -1 },
   shaftUp: { x: L.pit.x1, y: 0, how: 'climb', face: 1 },
   shaftDown: { x: 203.9, y: 11, how: 'fall', face: 1 },
+  toRoof: { x: D.door, y: 0, how: 'walk', face: 1 },
+  offRoof: { x: H.roof, y: H.ledge.y, how: 'walk', face: 1 },
+  chute: { x: 149.5, y: 12, how: 'fall', face: 1, land: H.hang.y },
 } satisfies Record<string, Arrival>;
 
 /** Dampfdüsen: `on` Sekunden Dampf, `off` Sekunden Pause */
@@ -126,6 +160,11 @@ export const GUARDS: GuardSpec[] = [
   { kind: 'gun', a: 146.6, b: 152.4, lo: 145.4, hi: 153.2, y: 0 },
   { kind: 'gun', a: 138, b: 142.6, lo: 136.5, hi: 144.5, y: H.walk.y },
   { kind: 'shield', a: 217.6, b: 224.6, lo: 216.4, hi: 226.4, y: 0 },
+  { kind: 'gun', a: 319, b: 322.2, lo: 318.3, hi: 322.6, y: 1.2 },
+  { kind: 'gun', a: 341.3, b: 343.2, lo: 340.9, hi: 343.4, y: 5.4 },
+  { kind: 'gun', a: 344.4, b: 346.8, lo: 344.1, hi: 347.1, y: D.perch.y },
+  { kind: 'shield', a: 357, b: 361.4, lo: 356.2, hi: 362, y: 4.4 },
+  { kind: 'gun', a: 377.2, b: 380.2, lo: 376.6, hi: 380.6, y: 4.4, sight: 4.5 },
 ];
 
 /** Wand hinter dieser Stelle, an die man sich drücken kann */
@@ -154,11 +193,22 @@ export function makeSolids(): Solid[] {
     { id: 'hFloorB', x0: H.hatch.x1, y0: -12, x1: H.right + 4, y1: 0 },
     { id: 'hatch', x0: H.hatch.x0, y0: -0.3, x1: H.hatch.x1, y1: 0 },
     { id: 'hBoundL', x0: H.left - 2, y0: 0, x1: H.left, y1: 30, grab: false },
-    { id: 'hGate', x0: H.gate, y0: 0, x1: H.right, y1: 30, grab: false },
+    { id: 'hGate', x0: H.gate, y0: 0, x1: H.gate + 0.4, y1: 3, grab: false, off: true },
+    { id: 'hLintel', x0: H.gate, y0: 3, x1: H.right, y1: 30, grab: false },
+    { id: 'hBoundR', x0: H.right, y0: 0, x1: H.right + 2, y1: 30, grab: false },
     { id: 'hBox', x0: H.box.x0, y0: 0, x1: H.box.x1, y1: H.box.h },
     { id: 'hHang', x0: H.hang.x0, y0: H.hang.y0, x1: H.hang.x1, y1: H.hang.y },
     { id: 'hWalk', x0: H.walk.x0, y0: H.walk.y0, x1: H.walk.x1, y1: H.walk.y },
     { id: 'hLedge', x0: H.ledge.x0, y0: H.ledge.y0, x1: H.ledge.x1, y1: H.ledge.y },
+    // Dächer
+    ...D.blocks.map(([x0, x1, y], i): Solid => ({ id: `roof${i}`, x0, y0: -20, x1, y1: y })),
+    { id: 'dBoundL', x0: D.left - 2, y0: -20, x1: D.left, y1: 30, grab: false },
+    { id: 'dBoundR', x0: D.right, y0: -20, x1: D.right + 2, y1: 30, grab: false },
+    { id: 'dHouse', x0: D.house, y0: D.ceil, x1: D.right, y1: 40, grab: false },
+    { id: 'dGate', x0: D.gate, y0: 4.4, x1: D.gate + 0.4, y1: D.ceil, grab: false, off: true },
+    ...[D.vent, D.vent2].map((v, i): Solid => ({ id: `dVent${i}`, x0: v.x0, y0: v.y, x1: v.x1, y1: v.y + v.h })),
+    { id: 'dSign', x0: D.sign.x0, y0: D.sign.y0, x1: D.sign.x1, y1: D.sign.y },
+    { id: 'dPerch', x0: D.perch.x0, y0: 5.4, x1: D.perch.x1, y1: D.perch.y },
     // Kühltunnel
     { id: 'kFloor', x0: K.left - 2, y0: -12, x1: K.right + 2, y1: 0 },
     { id: 'kBoundL', x0: K.left - 2, y0: 0, x1: K.left, y1: 20, grab: false },

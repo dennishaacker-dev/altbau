@@ -13,14 +13,15 @@ export interface Intent {
   melee: boolean;
   meleePressed: boolean;
   shootPressed: boolean;
+  cloakPressed: boolean;
 }
-export const idle = (): Intent => ({ x: 0, y: 0, jump: false, jumpPressed: false, rollPressed: false, usePressed: false, roll: false, melee: false, meleePressed: false, shootPressed: false });
+export const idle = (): Intent => ({ x: 0, y: 0, jump: false, jumpPressed: false, rollPressed: false, usePressed: false, roll: false, melee: false, meleePressed: false, shootPressed: false, cloakPressed: false });
 
 export type GameEvent =
   | 'jump' | 'servo' | 'land' | 'hardland' | 'step' | 'roll' | 'grab' | 'climb'
   | 'force' | 'forced' | 'pickup' | 'denied' | 'respawn' | 'dock' | 'exit' | 'empty'
   | 'cover' | 'shoot' | 'reload' | 'dry' | 'swing' | 'heavy' | 'dash' | 'hit' | 'clank' | 'break' | 'kill' | 'takedown'
-  | 'gshoot' | 'gaim' | 'lock' | 'rush' | 'slam' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint' | 'enter' | 'save' | 'steam';
+  | 'gshoot' | 'gaim' | 'lock' | 'rush' | 'slam' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint' | 'enter' | 'save' | 'steam' | 'cloak' | 'uncloak' | 'alarm' | 'gust';
 
 export const T = {
   hw: 0.3, h: 1.75, hLow: 0.92,
@@ -32,6 +33,7 @@ export const T = {
   hand: 1.9,
   roll: 0.52, rollV: 7.1,
   climb: 0.72, land: 0.34,
+  /** Energie je Sekunde */ cloak: 0.7,
   hp: 3, mag: 6, reload: 1.25, shotGap: 0.24, drawn: 1.1, aimWalk: 2.7,
 };
 
@@ -106,6 +108,19 @@ export class Player implements Actor {
   get grounded() { return this.state !== 'air' && this.state !== 'hang' && this.state !== 'climb' && this.state !== 'gone'; }
   get alive() { return this.state !== 'dead'; }
   get aiming() { return this.drawnT > 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'land' || (this.state === 'cover' && this.outT > 0)); }
+  /** Tarnhaut an: Wachen und Lichtschranken sehen einen nicht, Kugeln treffen trotzdem */
+  cloaked = false;
+  /** Seitenwind in m/s, wirkt vor allem im Sprung */
+  wind = 0;
+  private cloak(dt: number, i: Intent) {
+    const c = this.cyber, was = this.cloaked;
+    if (i.cloakPressed && c.has('skin')) {
+      if (was) this.cloaked = false; else if (c.energy >= 1) this.cloaked = true; else this.events.push('empty');
+    }
+    if (this.cloaked && (!c.drain(T.cloak * dt) || this.fired || this.hitT < 0.1 || this.state === 'melee' || this.state === 'dead' || !c.has('skin'))) this.cloaked = false;
+    if (was !== this.cloaked) this.events.push(this.cloaked ? 'cloak' : 'uncloak');
+  }
+
   /** An der Wand: unsichtbar für Streifen und für Kugeln nicht zu treffen */
   get hidden() { return this.state === 'cover' && this.outT <= 0 && this.t > 0.12; }
   /** Stellen, an denen schon eine Wache an der Wand steht */
@@ -243,6 +258,7 @@ export class Player implements Actor {
     this.hitT += dt; this.dashT += dt; this.comboT += dt; this.wantMelee += dt; this.strike = null;
     if (i.meleePressed) this.wantMelee = 0;
     this.gun(dt, i);
+    this.cloak(dt, i);
     // Einmal nach unten schaltet das Ducken um; Abstand der Schwellen verhindert Flattern am Stick
     const down = !this.downHeld && i.y < -0.7;
     this.downHeld = this.downHeld ? i.y < -0.35 : i.y < -0.7;
@@ -258,14 +274,14 @@ export class Player implements Actor {
     this.z = approach(this.z, back, 7 * dt);
     this.tight = this.low && !this.canStand();
     if (i.jumpPressed) this.buffered = 0;
-    if (this.grounded) { this.cyber.recharge(dt); this.sinceGround = 0; } else this.sinceGround += dt;
+    if (this.grounded) { if (!this.cloaked) this.cyber.recharge(dt); this.sinceGround = 0; } else this.sinceGround += dt;
     const ax = Math.abs(i.x) < 0.2 ? 0 : i.x;
 
     switch (this.state) {
       case 'ground': {
         if (this.sneak) this.low = true;
         else if (this.low && this.canStand()) this.low = false;
-        const target = ax * (this.low ? T.crawl : this.aiming ? T.aimWalk : T.run);
+        const target = ax * (this.low ? T.crawl : this.aiming ? T.aimWalk : T.run) + (ax && !this.low ? this.wind * 0.35 : 0);
         const rate = ax === 0 ? T.dec : Math.sign(target) !== Math.sign(this.vx) && this.vx !== 0 ? T.turn : T.acc;
         this.vx = approach(this.vx, target, rate * dt);
         if (ax !== 0) this.face = ax > 0 ? 1 : -1;
@@ -305,7 +321,7 @@ export class Player implements Actor {
       case 'air': {
         this.airT += dt;
         if (this.sinceGround < T.coyote && this.sinceJump > 0.3 && this.buffered < T.buffer) { this.jump(); break; }
-        this.vx = approach(this.vx, ax * T.run, (ax === 0 ? 5 : T.airAcc) * dt);
+        this.vx = approach(this.vx, ax * T.run + this.wind, (ax === 0 ? 5 : T.airAcc) * dt);
         if (ax !== 0) this.face = ax > 0 ? 1 : -1;
         // Beinservos: wer die Sprungtaste hält, zündet den zweiten Schub.
         if (!this.servoTried && this.airT > T.servoDelay && i.jump && this.cyber.has('legs')) {
@@ -410,7 +426,7 @@ export class Player implements Actor {
 
   respawn() {
     this.x = this.prevX = this.safe.x; this.y = this.prevY = this.safe.y;
-    this.vx = this.vy = 0; this.low = this.sneak = false; this.drawnT = 0;
+    this.vx = this.vy = 0; this.low = this.sneak = this.cloaked = false; this.drawnT = 0;
     this.set('ground');
   }
 }

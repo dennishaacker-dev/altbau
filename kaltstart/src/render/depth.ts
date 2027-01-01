@@ -11,8 +11,8 @@ vec3 pos(vec2 p){vec4 w=inv*vec4(vec3(p,textureLod(dep,p,0.).r)*2.-1.,1.);return
 /** Was der nasse Boden vom letzten Bild spiegelt: Farbe und Tiefe in halber Auflösung */
 export const mirror = { hist: { value: null as THREE.Texture | null }, vp: { value: new THREE.Matrix4() }, wet: { value: 0 } };
 
-/** Pfützenkarte des Hofs, vier Punkte je Meter. Schnee und Boden lesen dieselbe Karte: wo Wasser steht, ist er geschmolzen */
-const PX = -20, PZ = -6, PW = 384, PH = 40, pool = (() => {
+/** Pfützenkarte der ganzen Welt, vier Punkte je Meter. Schnee und Boden lesen dieselbe Karte: wo Wasser steht, ist er geschmolzen */
+const PX = -20, PZ = -6, PW = 2000, PH = 40, pool = (() => {
   const r = rng(911), G = 128, g = Array.from({ length: G * G }, () => r()), at = (x: number, y: number) => g[(y & 127) * G + (x & 127)], f = (t: number) => t * t * (3 - 2 * t);
   const n = (x: number, y: number) => { const a = Math.floor(x), b = Math.floor(y), u = f(x - a), v = f(y - b); return (at(a, b) * (1 - u) + at(a + 1, b) * u) * (1 - v) + (at(a, b + 1) * (1 - u) + at(a + 1, b + 1) * u) * v; };
   return Uint8Array.from({ length: PW * PH }, (_, i) => { const x = i % PW / 4, z = (i / PW | 0) / 4; return 255 * (n(x * 0.42, z * 0.8) * 0.72 + n(x * 1.7 + 40, z * 2.6) * 0.28); });
@@ -32,10 +32,20 @@ export function makeWet(m: THREE.MeshStandardMaterial) {
       float wh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
       vec3 wq=(floor(vWw*32.)+.5)/32.;
-      float wm=wetOn*step(-100.,vWw.x)*step(vWw.x,100.);
-      float pud=wm*smoothstep(.5,.58,texture2D(pool,((wq.xz-vec2(-20.,-6.))*4.+.5)/vec2(384.,40.)).r),wet=wm*.35+pud*.65;
-      roughnessFactor=mix(roughnessFactor,.3,wet*.8);diffuseColor.rgb*=1.-.45*wet;`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,pud*.92));')
+      float wm=wetOn*step(-100.,vWw.x);
+      float pn=texture2D(pool,((wq.xz-vec2(-20.,-6.))*4.+.5)/vec2(2000.,40.)).r;
+      // Je Raum eine andere Oberfläche: draußen Wasser, in der Halle Öl, im Tunnel Eis, im Turm polierter Boden
+      float X=vWw.x,oil=step(100.,X)*step(X,180.),ice=step(180.,X)*step(X,280.),pol=step(391.,X),out1=1.-oil-ice-pol;
+      float pud=wm*(out1*smoothstep(.5,.58,pn)+oil*smoothstep(.57,.61,pn)+ice*smoothstep(.36,.52,pn)*.85+pol*.55);
+      float wet=(wm*(.35*out1+.12*oil+.3*ice+.3*pol)+pud*.65)*(1.-.35*pol);
+      roughnessFactor=mix(roughnessFactor,mix(.3,.38,ice),wet*.8);
+      vec3 dry=diffuseColor.rgb;diffuseColor.rgb*=1.-(.45+.3*oil)*wet*(1.-ice);
+      // Öl schillert am Rand, Eis ist milchig mit hellen Rissen und Reif am Rand
+      float rim=smoothstep(.57,.6,pn)*smoothstep(.68,.61,pn);
+      diffuseColor.rgb+=wm*oil*rim*.05*(.5+.5*cos(6.283*(pn*16.+vec3(0.,.33,.67))));
+      float crack=step(.985,1.-abs(fract(wq.x*.37+sin(wq.z*2.3+wq.x*.9)*.31)-.5)*2.)+step(.985,1.-abs(fract(wq.z*.45+sin(wq.x*1.7)*.27)-.5)*2.);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.38,.5,.56),dry,.25)+crack*.3+step(.72,wh(floor(vWw.xz*32.)*.11))*.3*smoothstep(.54,.4,pn),wm*ice*smoothstep(.3,.42,pn)*.85);`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,pud*(.92-.3*pol)));')
       .replace('#include <opaque_fragment>', /* glsl */`if(wm>.01){
         vec3 V=normalize(wq-cameraPosition),acc=vec3(0.);float j=wh(floor(vWw.xz*32.)*.37);
         for(int s=0;s<4;s++){
@@ -44,9 +54,9 @@ export function makeWet(m: THREE.MeshStandardMaterial) {
           vec3 R=normalize(vec3(V.x+(wh(vec2(j,q))-.5)*mix(.08,.035,pud),-V.y*st,V.z)),hit=vec3(.012,.014,.017);
           for(int i=0;i<18;i++){tt*=1.3;vec4 c=hvp*vec4(wq+R*tt,1.);vec2 p=c.xy/c.w*.5+.5;
             if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)break;
-            vec4 h=textureLod(hist,p,0.);float dz=c.w-h.a;if(dz>0.&&dz<.3+tt*.4){hit=min(textureLod(hist,p,1.+min(tt*.7,1.7)).rgb,vec3(2.2));break;}}
+            vec4 h=textureLod(hist,p,0.);float dz=c.w-h.a;if(dz>0.&&dz<.3+tt*.4){hit=min(textureLod(hist,p,1.+ice*.7+min(tt*.7,1.7)).rgb,vec3(2.2));break;}}
           acc+=hit*.25;}
-        outgoingLight=mix(outgoingLight,acc,mix(.14*wm,.5,pud));}
+        outgoingLight=mix(outgoingLight,acc,mix(.14*wm*(1.-.5*oil),.5-.1*ice,pud));}
       #include <opaque_fragment>`);
   };
 }

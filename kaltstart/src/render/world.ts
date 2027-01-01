@@ -230,7 +230,7 @@ export class World {
     this.roofs = new Roofs(this);
     // Loser Schnee auf dem Weg: Hof mit Lücken für Schacht und Kammer, Dächer bis zum Hochhaus
     const roof = D.blocks.map(([x0, x1, y]) => [x0, Math.min(x1, D.house), y] as [number, number, number]);
-    this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501, Math.random, puddle), new Drift(roof, 26, 502)].map(d => new DriftMesh(d, m.snow, s));
+    this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501, Math.random, puddle), new Drift(roof, 26, 502, Math.random, puddle)].map(d => new DriftMesh(d, m.snow, s));
     this.tower = new Tower(this);
     this.canyon = new Canyon(this, this.roofs);
   }
@@ -334,6 +334,7 @@ export class World {
         const k = Math.pow(r(), 1.7), w = (2 + (r() * 9 | 0)) / PPM, d = (2 + (r() * 5 | 0)) / PPM;
         const x = Math.round((x0 + r() * (x1 - x0 - w)) * PPM) / PPM, z = z0 + k * (z1 - z0 - d);
         if (Math.sin(x * 1.9 + y) + Math.sin(x * 4.3) * 0.6 + 1.1 < k * 2.4) continue;
+        if (x0 > 280 && z1 > 0.3 && puddle(x, z) > 0.4) continue; // in Pfützen geschmolzen
         b.box(x, y, z, Math.min(x1, x + w), y + (1 + (r() * 3 * (1 - k) | 0)) / PPM, z + d, this.mats.snow);
       }
       return;

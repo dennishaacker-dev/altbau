@@ -28,11 +28,11 @@ export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.
         gl_FragColor=vec4(c*(1.-fade),1.);}`,
   });
   c.addPass(grade);
-  /** `rich`: schöne Grafik in diesem Raum */
-  const draw = (dt: number, rich: boolean) => {
+  /** `rich`: schöne Grafik, `env`: wie viel Himmel sich in Metall spiegelt */
+  const draw = (dt: number, rich: boolean, env = 0.55) => {
     plain.enabled = !rich; deep.enabled = focus.enabled = rich; mirror.wet.value = rich ? 1 : 0;
     // Nur für die Umgebung, nicht für die Figuren: die werden vorher einzeln gezeichnet
-    scene.environmentIntensity = rich ? 0.55 : 0; c.render(dt); scene.environmentIntensity = 0;
+    scene.environmentIntensity = rich ? env : 0; c.render(dt); scene.environmentIntensity = 0;
   };
   return { composer: c, u: grade.uniforms, draw };
 }

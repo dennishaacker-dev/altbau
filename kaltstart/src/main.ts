@@ -37,6 +37,8 @@ const readSave = (): Save | null => { try { const s = JSON.parse(localStorage.ge
 const writeSave = (s: Save | null) => { try { if (s) localStorage.setItem(SLOT, JSON.stringify(s)); else localStorage.removeItem(SLOT); } catch { /* kein Speicher */ } };
 ui.saved = !!readSave();
 
+/** Himmel, der sich in Metall spiegelt: drinnen kaum */
+const SKY = { hof: 0.55, halle: 0.3, tunnel: 0.22, dach: 0.4, turm: 0.3 };
 let W = 1, H = 1, quality = 1;
 /** Schöne Grafik (nasser Boden, Verdeckung, Tiefenschärfe). Fürs Handy erst einmal aus */
 const LOOK = 'kaltstart-grafik', readLook = () => { try { return localStorage.getItem(LOOK); } catch { return null; } };
@@ -236,7 +238,7 @@ function draw(dt: number) {
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
   sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
-  post.draw(dt, rich && game.room === 'hof');
+  post.draw(dt, rich, SKY[game.room]);
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
 

@@ -121,18 +121,20 @@ export class Fx {
       fragmentShader: NOISE + /* glsl */`uniform float t,x0,top,on,off,pre;uniform vec3 cl,cr;uniform vec4 tr[16];varying vec2 vUv;varying vec3 vW;float gap=0.,rim=0.;
         // Dichte an einer Stelle: x ab Düse, y ab Boden
         float dens(vec2 p){
-          float hot=step(0.,on),y=p.y,front=hot>.5?on*17.:99.,tail=hot>.5?-1.:off*6.-.4,age=hot>.5?0.:off;
+          float hot=step(0.,on),y=p.y,front=hot>.5?on*17.-abs(p.x)*2.2-p.x*p.x*9.+(vn(vec2(p.x*9.,t*20.))-.5)*.5:99.,tail=hot>.5?-1.:off*6.-.4,age=hot>.5?0.:off;
           // Strahl: schmal an der Düse, nach oben breiter und zerfranst
-          float wob=(vn(vec2(y*1.7-t*7.,x0))-.5)*.34*y/(1.+y*.5)*(1.+age*2.);
-          float w=.16+y*.19+age*.75,ax=abs(p.x+wob)/w;
-          float n=fbm(vec2(p.x*2.6+x0,y*1.5-t*mix(2.2,8.,hot))),jet=smoothstep(1.,.25,ax+(n-.5)*1.5);
+          float wob=(vn(vec2(y*1.7-t*7.,x0))-.5)*mix(.34,.2,hot)*y/(1.+y*.5)*(1.+age*2.);
+          float w=mix(.16+y*.19,(.1+y*.13+.09*y*y/(1.+y*.5))*(1.+.07*sin(t*47.)+.05*sin(t*83.)),hot)+age*.75,ax=abs(p.x+wob)/w;
+          float n=fbm(vec2(p.x*mix(2.6,3.6,hot)+x0,y*mix(1.5,.95,hot)-t*mix(2.2,13.,hot))),jet=smoothstep(1.,mix(.25,.5,hot),ax+(n-.5)*mix(1.5,.5+min(y,2.)*.55,hot));
           jet*=smoothstep(front,front-.7,y)*smoothstep(tail,tail+1.1,y)*exp(-age*2.4);
           // Stau unter der Decke: rollt nach beiden Seiten weg und sinkt langsam ab
-          float life=hot>.5?min(1.,max(0.,on*17.-top)*.06):1.,r=hot>.5?.5+on*1.25:min(2.6,2.1+off*.35);
+          float life=hot>.5?min(1.,max(0.,on*17.-top)*.16):1.,r=hot>.5?.6+2.*(1.-exp(-on*1.6)):min(2.6,2.35+off*.35);
           float drop=top-y,n2=fbm(vec2(abs(p.x)*1.5-t*1.3,drop*2.2+t*.5+x0)+n*.6);
           float roll=smoothstep(r,r*.35,abs(p.x)+(n2-.5)*1.3)*smoothstep(min(top*.5,.75+age*.5),.05,drop+(n2-.5)*.9)*life*exp(-age*1.1);
           // Reste: dünne Schwaden auf Körperhöhe, die auseinandertreiben
           float rest=0.;if(hot<.5&&off<2.6){float rr=.45+off*.85;rest=smoothstep(.34,.66,fbm(vec2(p.x*1.5+x0,y*1.9-off*.9)+n*.5))*exp(-p.x*p.x/(rr*rr))*smoothstep(3.,1.4,y)*smoothstep(0.,.2,off)*smoothstep(2.6,.9,off)*.8;}
+          // Der Druck fegt am Boden nach beiden Seiten weg
+          float foot=hot*smoothstep(-.02,.1,y)*smoothstep(.42,.05,y+(n-.5)*.5)*smoothstep(min(1.35,.2+on*5.),.15,abs(p.x)+(fbm(vec2(abs(p.x)*3.5-t*8.,y*5.+x0))-.5)*1.1)*.9;jet=max(jet,foot);
           // leises Zischen als Vorwarnung
           float puff=pre*smoothstep(.16,.02,abs(p.x+wob))*smoothstep(.75,.1,y+n*.5)*1.3;
           return max(max(max(jet,roll*.9),rest)*(1.-gap)*(1.+rim),puff);
@@ -156,7 +158,14 @@ export class Fx {
           vec3 c=mix(vec3(.05,.068,.08),vec3(.34,.4,.43),sh)*(.75+.25*d);
           // Lampen links und rechts färben die Flanken
           float side=clamp(.5+p.x/(.5+p.y*.4),0.,1.);c+=(.25+.75*sh)*mix(cl*(1.-side*.6),cr*(.4+side*.6),side);
-          gl_FragColor=vec4(c,smoothstep(0.,.95,d)*.93*e);}`,
+          float al=smoothstep(0.,.95,d)*.93*e;
+          // Heißer Kern: rasende, senkrecht gezogene Schlieren, an der Düse weißglühend, darüber orange auslaufend
+          if(on>=0.){float wb=(vn(vec2(p.y*1.7-t*7.,x0))-.5)*.2*p.y/(1.+p.y*.5),st=vn(vec2((p.x+wb)*22.,p.y*1.1-t*21.))*.6+vn(vec2((p.x+wb)*45.,p.y*2.3-t*30.))*.4;
+            float cw=.075+p.y*.075,core=smoothstep(1.,.2,abs(p.x+wb)/cw+(st-.5)*.8)*smoothstep(on*17.-.1,on*17.-.9,p.y),up=exp(-p.y*.8);
+            c=mix(c,c*vec3(1.5,.92,.62)+vec3(.1,.035,.008),clamp(up*1.3,0.,.85)*(.5+.5*sh));
+            c+=core*(vec3(1.9,.85,.28)*up*up*(.3+st)+vec3(.55,.5,.44)*smoothstep(2.2,.3,p.y)*(.2+st));
+            al=max(al,core*.95*smoothstep(1.7,.9,p.y));}
+          gl_FragColor=vec4(c,al);}`,
     }));
     m.position.set(x, top / 2, 0.55); m.renderOrder = 3; this.group.add(m);
     // Der dichte Kern schreibt nur Tiefe: so legt sich der Nebel dahinter und nicht davor, und die Gefahr bleibt klar sichtbar

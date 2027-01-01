@@ -26,6 +26,8 @@ export class FogField {
   readonly u = {
     t: { value: 0 }, dens: { value: 0 }, top: { value: 1 }, own: { value: new THREE.Color() }, warm: { value: new THREE.Color() }, back: { value: -5 }, gr: { value: Array.from({ length: GROUNDS }, () => new THREE.Vector3(1e5, 1e5, 0)) }, tr: { value: [] as THREE.Vector4[] },
     lp: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) }, lc: { value: Array.from({ length: LIGHTS }, () => new THREE.Color()) }, ln: { value: 0 },
+    /** Düsen, über denen die Luft flirrt: x, Höhe, Hitze */
+    hz: { value: Array.from({ length: STEAM.length }, () => new THREE.Vector3()) },
     pf: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4(0, 0, 0, 0)) },
   };
   private flashes: Flash[] = []; private seen = new WeakSet<object>();
@@ -54,6 +56,7 @@ export class FogField {
       puff(s.x, 0.25, size, a * 2); if (s.x < K.crawl.x0 || s.x > K.crawl.x1) puff(s.x, K.top - 0.5 - off * 0.35, size * 0.9, a * 1.3);
     }
     for (const q of g.guards) if (Math.abs(q.x - camX) < 14 && Math.abs(q.vx) > 0.3) puff(q.x - Math.sign(q.vx) * 0.35, q.y + 0.6, 0.75, -0.6);
+    STEAM.forEach((s, i) => { const [on, off] = steamAge(s, g.time); u.hz.value[i].set(s.x, s.x > K.crawl.x0 && s.x < K.crawl.x1 ? K.crawl.y : K.top, on >= 0 ? Math.min(1, on * 6) : Math.exp(-off * 1.6)); });
     while (p < PUFFS) u.pf.value[p++].set(0, 0, 1, 0);
   }
 }
@@ -96,10 +99,16 @@ export class FogPass extends Pass {
           for(int e=0;e<ln;e++){vec3 d=lp[e].xyz-p;float r=dot(d,d)*lp[e].w*lp[e].w;if(r<1.)c+=lc[e]*(1.-r)*(1.-r)*.05/(.35+dot(d,d));}
           float s=exp(-k*len/12.);L+=T*(1.-s)*c;T*=s;}
         gl_FragColor=vec4(L,T);}`);
-    this.mix = mk({ c: { value: null }, o: { value: this.half.texture } }, /* glsl */`uniform sampler2D c,o;
+    this.mix = mk({ hz: field.u.hz, t: field.u.t, eye: this.eye, c: { value: null }, o: { value: this.half.texture } }, /* glsl */`uniform sampler2D c,o;uniform vec3 hz[${STEAM.length}],eye;uniform float t;
       void main(){float z=lin(u),w=0.;vec2 e=2./res;vec4 s=vec4(0.);
         for(int y=-2;y<=1;y++)for(int x=-2;x<=1;x++){vec2 p=u+(vec2(x,y)+.5)*e;float k=1./(.05+abs(lin(p)-z));s+=textureLod(o,p,0.)*k;w+=k;}
-        s/=w;gl_FragColor=vec4(textureLod(c,u,0.).rgb*s.a+s.rgb,1.);}`);
+        s/=w;
+        // Hitzeflimmern: die Luft neben den Düsen verzerrt das Bild dahinter
+        vec3 w0=pos(u),d=w0-eye;vec2 m=eye.xy-d.xy*eye.z/d.z,q=u;float hot=0.;
+        for(int i=0;i<${STEAM.length};i++){vec2 a=m-hz[i].xy;hot+=hz[i].z*exp(-a.x*a.x*1.6)*smoothstep(.1,-.3,a.y)*smoothstep(-.1,.3,m.y);}
+        hot*=smoothstep(.02,.1,abs(w0.z-.55)); // der Strahl selbst bleibt gerade
+        if(hot>.02)q+=min(hot,1.)*vec2(sin(m.y*17.-t*19.)+sin(m.y*31.-t*27.+m.x*6.),.5*sin(m.x*13.+m.y*9.-t*15.))*.00105;
+        gl_FragColor=vec4(textureLod(c,q,0.).rgb*s.a+s.rgb,1.);}`);
   }
   override setSize(w: number, h: number) { this.half.setSize(Math.max(1, Math.ceil(w / 2)), Math.max(1, Math.ceil(h / 2))); }
   override render(r: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {

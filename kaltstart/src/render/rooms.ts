@@ -5,6 +5,8 @@ import { PPM } from './pix';
 import { Batch, quad, type World } from './world';
 
 /** Umschlaghalle und Kühltunnel. Noch Rohbau: feste Formen und Licht, wenig Verzierung. */
+const HOT = new THREE.Color(2.2, 1.25, 0.65);
+
 export class Rooms {
   private hatch: THREE.Mesh; private grate: THREE.Mesh;
   private jets: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; i: number }[] = [];
@@ -29,10 +31,10 @@ export class Rooms {
       const top = q.x > K.crawl.x0 && q.x < K.crawl.x1 ? K.crawl.y : K.top;
       const jet = w.fx.steam(q.x, top, glow(q.x, -1), glow(q.x, 1));
       this.jets.push({ m: jet, i });
-      w.pool.defs.push({ x: q.x, y: 0.5, z: 0.7, color: 0xff8a40, k: 3.2, dist: 2.6, on: () => this.heat[i] });
+      w.pool.defs.push({ x: q.x, y: 0.5, z: 0.7, color: 0xff8a40, k: 4.5, dist: 2.8, on: () => this.heat[i] });
     });
   }
-  private heat = STEAM.map(() => 0);
+  private heat = STEAM.map(() => 0); private lastT = 0; private spray = 0;
 
   private hall(b: Batch) {
     const { w } = this, m = w.mats, { left: l, right: r, hatch: h } = H;
@@ -112,9 +114,12 @@ export class Rooms {
     const k = g.hatchOpen;
     this.hatch.visible = k < 1; this.hatch.position.y = k * k * -0.5 + (k > 0 && k < 1 ? Math.sin(t * 90) * 0.01 : 0);
     this.grate.visible = !g.open.has('grate');
+    // heiße Tropfen, die der Druck mitreißt, unabhängig von der Bildrate
+    this.spray += Math.min(0.1, Math.max(0, t - this.lastT)) * 55; this.lastT = t; const drops = Math.floor(this.spray); this.spray -= drops;
     for (const { m, i } of this.jets) {
       const v = steamAt(STEAM[i], g.time); this.heat[i] += (v - this.heat[i]) * 0.3;
       const [on, off] = steamAge(STEAM[i], g.time), u = m.material.uniforms; u.on.value = on; u.off.value = off; u.pre.value = v < 1 ? v * 3.3 : 0;
+      if (on >= 0 && drops && Math.abs(STEAM[i].x - g.player.x) < 13) this.w.fx.emit(drops, STEAM[i].x, 0.15, 0.12, 0, STEAM[i].x < K.crawl.x1 ? 4 : 10, 2.6, HOT, 0.3, 14);
       m.visible = on >= 0 || off < 3 || v > 0;
     }
   }

@@ -34,19 +34,19 @@ export function makeWet(m: THREE.MeshStandardMaterial) {
       vec3 wq=(floor(vWw*32.)+.5)/32.;
       float wm=wetOn*step(-100.,vWw.x)*step(vWw.x,100.);
       float pud=wm*smoothstep(.5,.58,texture2D(pool,((wq.xz-vec2(-20.,-6.))*4.+.5)/vec2(384.,40.)).r),wet=wm*.35+pud*.65;
-      roughnessFactor=mix(roughnessFactor,.16,wet*.8);diffuseColor.rgb*=1.-.45*wet;`)
+      roughnessFactor=mix(roughnessFactor,.3,wet*.8);diffuseColor.rgb*=1.-.45*wet;`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,pud*.92));')
       .replace('#include <opaque_fragment>', /* glsl */`if(wm>.01){
         vec3 V=normalize(wq-cameraPosition),acc=vec3(0.);float j=wh(floor(vWw.xz*32.)*.37);
         for(int s=0;s<4;s++){
           // Nasser Boden zieht Lichter senkrecht in die Länge: deshalb mehrere, steiler gestellte Strahlen
           float q=(float(s)+j)/4.,st=mix(mix(1.3,4.6,q),mix(1.4,2.6,q),pud),tt=.12;
-          vec3 R=normalize(vec3(V.x+(wh(vec2(j,q))-.5)*.05*(1.-pud),-V.y*st,V.z)),hit=vec3(.012,.014,.017);
+          vec3 R=normalize(vec3(V.x+(wh(vec2(j,q))-.5)*mix(.08,.035,pud),-V.y*st,V.z)),hit=vec3(.012,.014,.017);
           for(int i=0;i<18;i++){tt*=1.3;vec4 c=hvp*vec4(wq+R*tt,1.);vec2 p=c.xy/c.w*.5+.5;
             if(p.x<0.||p.x>1.||p.y<0.||p.y>1.)break;
-            vec4 h=textureLod(hist,p,0.);float dz=c.w-h.a;if(dz>0.&&dz<.3+tt*.4){hit=min(h.rgb,vec3(3.5));break;}}
+            vec4 h=textureLod(hist,p,0.);float dz=c.w-h.a;if(dz>0.&&dz<.3+tt*.4){hit=min(textureLod(hist,p,1.+min(tt*.7,1.7)).rgb,vec3(2.2));break;}}
           acc+=hit*.25;}
-        outgoingLight=mix(outgoingLight,acc,mix(.2*wm,.66,pud));}
+        outgoingLight=mix(outgoingLight,acc,mix(.14*wm,.5,pud));}
       #include <opaque_fragment>`);
   };
 }
@@ -54,7 +54,8 @@ export function makeWet(m: THREE.MeshStandardMaterial) {
 /** Zeichnet die Szene mit Tiefenpuffer und legt Umgebungsverdeckung darüber */
 export class ScenePass extends Pass {
   base = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-  private hist = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  // Mit Verkleinerungsstufen: aus ihnen kommt die weiche Spiegelung
+  private hist = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private ao = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   readonly shared = { dep: { value: null as THREE.Texture | null }, inv: { value: new THREE.Matrix4() }, nf: { value: new THREE.Vector2() }, res: { value: new THREE.Vector2() } };
   private q = new FullScreenQuad(); private copy: THREE.ShaderMaterial; private occ: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial;

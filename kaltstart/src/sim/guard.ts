@@ -21,7 +21,7 @@ export const G = {
 const sign = (v: number): 1 | -1 => (v < 0 ? -1 : 1);
 
 export class Guard implements Actor {
-  x = 0; y = 0; prevX = 0; prevY = 0; vx = 0; vy = 0;
+  x = 0; y = 0; z = 0; prevX = 0; prevY = 0; vx = 0; vy = 0;
   face: 1 | -1 = 1; state: State = 'ground'; t = 0; low = false; tight = false; travel = 0; servoT = 99;
   ledge = { x: 0, y: 0 }; forceTime = 1; forceKind = ''; grounded = true;
   aiming = false; aimA = 0; shotT = 99; move: Move = 'baton'; moveTime = 0.7; hitT = 99;
@@ -87,10 +87,12 @@ export class Guard implements Actor {
     } else {
       // --- Wahrnehmung ---
       const fight = this.mode === 'fight', range = p.low && !fight ? G.sightLow : G.sight + (fight ? 2 : 0);
-      const inView = p.alive && sign(dx) === this.face && dist < range && Math.abs(dy) < 3.2
+      const inView = p.alive && !p.hidden && sign(dx) === this.face && dist < range && Math.abs(dy) < 3.2
         && w.clear(this.x, this.y + 1.55, p.x, p.y + p.h * 0.8);
       if (inView) this.see += dt * (p.low ? 0.55 : 1) / (0.22 + 0.085 * dist);
-      else if (p.alive && dist < 0.75 && Math.abs(dy) < 0.5 && !p.low) this.see += dt * 2.2;
+      // Wer sucht, findet einen auch in der Nische. Wer nur Streife läuft, geht vorbei.
+      else if (p.hidden && this.mode !== 'patrol' && dist < 1.15 && Math.abs(dy) < 0.5) this.see += dt * 1.5;
+      else if (p.alive && !p.hidden && dist < 0.75 && Math.abs(dy) < 0.5 && !p.low) this.see += dt * 2.2;
       else this.see -= dt * 0.35;
       this.see = Math.max(0, Math.min(1, this.see));
       if (this.see >= 1 && !fight) { this.mode = 'fight'; this.lastX = p.x; this.lost = 0; this.cd = 0.35; w.emit('alert'); w.shout(this); }

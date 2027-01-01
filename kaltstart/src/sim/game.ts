@@ -4,7 +4,7 @@ import { GUARDS, L, makeSolids } from './level';
 import { MOVES, Player, T, type GameEvent, type Intent } from './player';
 
 export type Find = 'shard' | 'chip' | 'core';
-export interface Prompt { text: string; ok: boolean; x: number; y: number; btn?: 'use' | 'melee' }
+export interface Prompt { text: string; ok: boolean; x: number; y: number; btn?: 'use' | 'melee' | 'up' }
 export interface Bullet { x: number; y: number; vx: number; vy: number; mine: boolean; life: number }
 /** Einmalige Effekte mit Ort, die die Darstellung abholt */
 export interface Spark { k: 'muzzle' | 'wall' | 'flesh' | 'clank' | 'break'; x: number; y: number; dir: number }
@@ -52,6 +52,11 @@ export class Game implements GuardWorld {
     }
     this.fade = Math.max(0, this.fade - DT * 2.2);
 
+    if (p.state === 'cover' && i.shootPressed && p.outT <= 0) {
+      // Aus der Nische heraus zur nächsten erreichbaren Wache drehen
+      const near = this.guards.filter(g => g.alive && Math.abs(g.x - p.x) < 13 && this.clear(p.x, p.y + 1.4, g.x, g.y + 1.15)).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
+      if (near) p.face = near.x > p.x ? 1 : -1;
+    }
     const ambush = i.meleePressed ? this.ambush() : null;
     if (ambush) { i.meleePressed = false; p.startTakedown(ambush.x > p.x ? 1 : -1); ambush.die(p.face); this.kills++; p.events.push('takedown'); }
     p.step(DT, i);
@@ -62,7 +67,7 @@ export class Game implements GuardWorld {
       this.prompt = null;
       return p.events;
     }
-    if (p.x > L.zone && this.checkpoint.x < L.zone) { this.checkpoint = { x: L.zone + 0.2, y: 0 }; p.events.push('checkpoint'); this.say('WACHZONE. Geduckt bemerken sie dich viel später. Von hinten fällt jede Wache lautlos.', 7); }
+    if (p.x > L.zone && this.checkpoint.x < L.zone) { this.checkpoint = { x: L.zone + 0.2, y: 0 }; p.events.push('checkpoint'); this.say('WACHZONE. Geduckt bemerken sie dich viel später. In Hauseingängen übersehen sie dich ganz.', 7); }
 
     if (p.state === 'force') {
       const k = Math.min(1, p.t / p.forceTime);
@@ -104,12 +109,12 @@ export class Game implements GuardWorld {
   shout(g: Guard) { for (const o of this.guards) if (o !== g && Math.abs(o.x - g.x) < 9) o.hear(this.player.x); }
   private noise(x: number, r: number) { for (const g of this.guards) if (Math.abs(g.x - x) < r) g.hear(x); }
 
-  /** Ahnungslose Wache direkt vor dem Spieler, die ihm den Rücken zukehrt */
+  /** Ahnungslose Wache direkt vor dem Spieler, die ihm den Rücken zukehrt. Aus der Nische geht es von jeder Seite. */
   ambush(): Guard | null {
     const p = this.player;
-    if (p.state !== 'ground') return null;
+    if (p.state !== 'ground' && !p.hidden) return null;
     return this.guards.find(g => g.alive && g.mode !== 'fight' && g.state === 'ground' && Math.abs(g.y - p.y) < 0.3
-      && Math.abs(g.x - p.x) < 1.35 && g.face === (g.x > p.x ? 1 : -1)) ?? null;
+      && Math.abs(g.x - p.x) < 1.35 && (p.hidden || g.face === (g.x > p.x ? 1 : -1))) ?? null;
   }
 
   private combat() {
@@ -150,7 +155,7 @@ export class Game implements GuardWorld {
       if (b.mine) {
         const g = this.guards.find(g => g.alive && Math.abs(g.x - b.x) < 0.36 && b.y > g.y && b.y < g.y + 1.85);
         if (g) { this.resolve(g, g.hit(1, dir, 'bullet', this), b.x, b.y, dir); return false; }
-      } else if (p.alive && !p.evading && Math.abs(p.x - b.x) < 0.32 && b.y > p.y && b.y < p.y + p.h) {
+      } else if (p.alive && !p.evading && !p.hidden && Math.abs(p.x - b.x) < 0.32 && b.y > p.y && b.y < p.y + p.h) {
         p.hurt(1, dir); this.sparks.push({ k: 'flesh', x: b.x, y: b.y, dir }); return false;
       }
       return b.life > 0;
@@ -225,7 +230,7 @@ export class Game implements GuardWorld {
     } else if (this.near(L.exit, 0, 0.9)) {
       this.prompt = { text: 'Aufzug nehmen', ok: true, x: L.exit, y: 2.9 };
       if (use) { this.done = true; p.events.push('exit'); }
-    }
+    } else if (p.niche) this.prompt = { text: 'In Deckung gehen', ok: true, x: p.niche.x, y: p.y + 3.15, btn: 'up' };
   }
 
   toggle(id: ImplantId) {

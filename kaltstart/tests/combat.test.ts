@@ -67,3 +67,37 @@ describe('Kampf', () => {
     expect(g.spotted).toBe(0);
   });
 });
+
+describe('Deckung im Hauseingang', () => {
+  const N = L.niches[1];
+  const hide = (g: Game) => { at(g, N.x + 0.2); run(g, 0.5, i => { i.y = 1; }); expect(g.player.state).toBe('cover'); };
+  it('geht nur an einer Nische, Laufen verlässt sie', () => {
+    const g = new Game(); at(g, 44); run(g, 0.5, i => { i.y = 1; }); expect(g.player.state).toBe('ground');
+    hide(g); expect(g.player.hidden).toBe(true); expect(g.player.x).toBeCloseTo(N.x);
+    run(g, 0.1, i => { i.x = 1; }); expect(g.player.state).toBe('ground');
+  });
+  it('Streife läuft vorbei, ohne etwas zu merken', () => {
+    const g = new Game(); g.guards[0].x = 43.9; g.guards[0].face = -1; (g.guards[0] as unknown as { wait: number }).wait = 1; hide(g);
+    let passed = false; run(g, 25, () => {}, () => { passed ||= Math.abs(g.guards[0].x - N.x) < 0.2; return false; });
+    expect(passed).toBe(true); expect(g.spotted).toBe(0); expect(g.guards[0].mode).toBe('patrol');
+  });
+  it('Kugeln gehen vorbei, beim Herauslehnen treffen sie', () => {
+    const g = new Game(); g.guards.forEach(w => w.die(1)); hide(g);
+    const shot = () => g.bullets.push({ x: N.x + 1, y: 1.2, vx: -21, vy: 0, mine: false, life: 1 });
+    shot(); run(g, 0.2, () => {}); expect(g.player.hp).toBe(3);
+    g.step({ ...idle(), shootPressed: true }); run(g, 0.2, () => {}); expect(g.player.mag).toBe(5); expect(g.player.hidden).toBe(false);
+    shot(); run(g, 0.1, () => {}); expect(g.player.hp).toBe(2);
+  });
+  it('nach dem Schuss verschwindet man wieder', () => {
+    const g = new Game(); g.guards.forEach(w => w.die(1)); hide(g);
+    g.step({ ...idle(), shootPressed: true }); run(g, 1, () => {}); expect(g.player.hidden).toBe(true); expect(g.player.mag).toBe(5);
+  });
+  it('vorbeilaufende Wache lässt sich auch von vorn ausschalten', () => {
+    const g = new Game(); post(g, 0, 49.8, 1); hide(g); const w = post(g, 0, N.x + 0.9, -1);
+    run(g, 0.3, (i, n) => { i.meleePressed = n === 1; }); expect(w.alive).toBe(false); expect(g.spotted).toBe(0);
+  });
+  it('wer einen verschwinden sah, kommt nachsehen und findet einen', () => {
+    const g = new Game(); hide(g); const w = post(g, 0, 44, 1); w.hear(N.x);
+    expect(run(g, 10, () => {}, () => g.spotted > 0)).toBe(true);
+  });
+});

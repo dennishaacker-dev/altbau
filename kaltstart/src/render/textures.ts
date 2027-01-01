@@ -114,6 +114,8 @@ export function makeMaterials() {
   const windowP = new Pix(54, 42, 0x1a2326, 23);
   windowP.frame(0, 0, 54, 42, 0x4a5b5e, 2);
   for (const x of [3, 28]) { windowP.glow(x, 3, 23, 36, 0xd98a3a, 0.55); for (let y = 5; y < 20; y += 3) windowP.rect(x, y, 23, 1, 0x2a1a10); }
+  const door = new Pix(36, 74, 0x2a3336, 24);
+  door.plate(1, 1, 34, 72, 0x3a4447, 1.5).rect(7, 10, 22, 14, 0x0c1214, 0).frame(7, 10, 22, 14, 0x556366, 2).rect(28, 38, 3, 8, 0x8a9698, 3).rect(6, 52, 24, 2, 0x1a2022, 0).text('7B', 14, 30, 0x8fa09c).noise(0.16).streaks(14, RUST, 22);
   const rail = new Pix(64, 36, null, 19);
   rail.rect(0, 0, 64, 3, 0x59666a, 2).rect(0, 14, 64, 2, 0x414c4f, 2).rect(0, 25, 64, 2, 0x414c4f, 2).rect(2, 0, 4, 36, 0x4b585c, 2).mul(0, 0, 64, 1, 1.5);
   rail.noise(0.2);
@@ -129,7 +131,7 @@ export function makeMaterials() {
     hazard: new Pix(30, 30, 0, 21).hazard(0, 0, 30, 30).noise(0.2).mat(),
     warn: sign('HOCHSPANNUNG', 0x1b1a18, 0xb98a1d).mat(), sector: sign('SEKTOR 7', 0xd8d2c0, 0x6d2a1e).mat(),
     neonA: neon('ERSATZTEILE', 0xff4a22).mat({ glow: 3.2 }), neonB: neon('KALIBRIERUNG', 0x2fe6d0, 1).mat({ glow: 3 }), neonC: neon('AUFZUG', 0x49ffb4, 1).mat({ glow: 3 }),
-    neonD: neon('WACHZONE', 0xff3a20).mat({ glow: 3 }), contCold: contCold.mat({ rough: 0.55 }), window: windowP.mat({ glow: 1.6 }),
+    neonD: neon('WACHZONE', 0xff3a20).mat({ glow: 3 }), contCold: contCold.mat({ rough: 0.55 }), window: windowP.mat({ glow: 1.6 }), door: door.mat(),
     dark: new THREE.MeshStandardMaterial({ color: 0x0b0f11, roughness: 0.8 }),
     pipe: new THREE.MeshStandardMaterial({ color: 0x4c5654, roughness: 0.45, metalness: 0.5, flatShading: true }),
     pipeRust: new THREE.MeshStandardMaterial({ color: 0x6a4028, roughness: 0.6, metalness: 0.3, flatShading: true }),

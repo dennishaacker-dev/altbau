@@ -27,6 +27,8 @@ export const L = {
   ramp: { x0: 50.5, x1: 57, y0: 1.1, h: 2.6 },
   gantry: { x0: 42.7, x1: 58.2, y0: 6.1, y: 6.4 },
   cover2: { x0: 62.4, x1: 63.7, h: 1.05 },
+  /** Hauseingänge, in die man sich drücken kann */
+  niches: [{ x: 39.9, y: 0 }, { x: 47, y: 0 }, { x: 52.2, y: 2.6 }, { x: 68.9, y: 0 }],
   exit: 71.5,
   left: -20, right: 75,
 };

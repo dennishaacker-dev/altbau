@@ -217,6 +217,19 @@ export class World {
     g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, z); b.add(g, m);
   }
 
+  /** Hauseingang mit Vertiefung, gerade tief genug für eine Person */
+  private niche(b: Batch, x: number, y: number) {
+    const m = this.mats, W = 0.95, H = 2.75, O = 0.56, F = -0.85, R = -1.5;
+    b.box(x - W, y, -4.5, x + W, y + H, R, m.dark);
+    b.box(x - O, y, R, x + O, y + 2.3, R + 0.03, m.door, undefined, true);
+    for (const s of [-1, 1]) b.box(Math.min(x + s * O, x + s * W), y, R, Math.max(x + s * O, x + s * W), y + 2.3, F, m.panelWarm);
+    b.box(x - W, y + 2.3, R, x + W, y + H, F, m.panelWarm); b.box(x - W - 0.12, y + H, -4.5, x + W + 0.12, y + H + 0.1, F + 0.15, m.beam);
+    b.box(x - O, y, R, x + O, y + 0.05, F + 0.12, m.hazard); b.box(x - 0.22, y + 2.44, F, x + 0.22, y + 2.56, F + 0.07, m.lampO);
+    this.snowCap(b, x - W - 0.1, x + W + 0.1, y + H + 0.1, -3, F + 0.12, 0.9);
+    this.fx.halo(x, y + 2.5, F + 0.2, 1.5, 0xff9a40, 0.5);
+    this.pool.defs.push({ x, y: y + 2.35, z: F + 0.55, color: 0xff9a40, k: 5, dist: 4.5 });
+  }
+
   /** Wachzone: Tor, Zaun, Rampe mit Kriechgang, Steg, Kaserne */
   private yard(b: Batch) {
     const m = this.mats, r = L.ramp, g = L.gantry;
@@ -226,7 +239,7 @@ export class World {
     b.box(37.7, 4, 0.9, 38.3, 4.25, 1, m.lampR);
     b.box(34.3, 3.1, -4.8, 34.3 + 72 / PPM, 3.1 + 18 / PPM * 1.05, -4.6, m.neonD, undefined, true);
     b.box(39, 0, -5.6, 43, 2.4, -5, m.brick); this.snowCap(b, 39, 43, 2.4, -5.6, -5);
-    b.box(39.4, 0, -4.9, 40.6, 1.6, -4, m.machine);
+    for (const n of L.niches) this.niche(b, n.x, n.y);
     // Zaun mit Blick auf die Stadt
     for (let x = 43; x < 50; x += 1) for (const y of [0, 1, 2]) b.add(quad(x, y, 1, 1, -4.6), m.mesh);
     for (let x = 43; x <= 50; x += 3.5) b.box(x - 0.1, 0, -4.7, x + 0.1, 3.3, -4.5, m.post);
@@ -235,13 +248,13 @@ export class World {
     const c = L.cover, d = L.cover2;
     for (const k of [c, d]) { b.box(k.x0, 0, -1, k.x1, k.h, 0.75, m.crate, m.crate, true); this.snowCap(b, k.x0, k.x1, k.h, -1, 0.2); }
     b.box(44.6, 0, -3.8, 45.9, 1.05, -2.6, m.crate, undefined, true);
-    for (const [x, z] of [[47.6, -3.4], [48.2, -3.7], [48, -2.9], [58.4, -3.5], [59, -3.2]]) { const o = new THREE.CylinderGeometry(0.28, 0.28, 0.85, 9); o.translate(x, 0.43, z); b.add(o, x > 50 ? m.pipeRust : m.yellow); }
+    for (const [x, z] of [[49, -3.4], [48.6, -3.9], [49.4, -2.9], [58.4, -3.5], [59, -3.2]]) { const o = new THREE.CylinderGeometry(0.28, 0.28, 0.85, 9); o.translate(x, 0.43, z); b.add(o, x > 50 ? m.pipeRust : m.yellow); }
     // Laderampe: oben Posten, unten Kriechgang
     b.box(r.x0, r.y0, -4.6, r.x1, r.h, 0.85, m.contCold, m.floorTop, true); this.snowCap(b, r.x0, r.x1, r.h, -4.5, -1.2, 0.8);
     b.box(r.x0, 0, -4.8, r.x1, r.y0, -3, m.panel); for (let x = r.x0 + 0.1; x < r.x1; x += 1.57) b.box(x, 0, -1.3, x + 0.18, r.y0, -1.1, m.post);
     b.box(53.3, 0.85, -3, 54.1, 1, -2.9, m.lampO); b.tube([[r.x0, 0.35, -2.8], [r.x1, 0.35, -2.8]], 0.12, m.pipeRust, 8); b.tube([[r.x0, 0.65, -2.8], [r.x1, 0.65, -2.8]], 0.07, m.pipe, 8);
     b.box(51.2, r.h, -5.4, 56.4, 5.7, -4.4, m.corrCold); b.box(53.3, 4.8, -4.4, 54.3, 5, -4.2, m.lampO);
-    b.box(51.6, 3.1, -4.4, 52.9, 4.1, -4.36, m.window, undefined, true); b.box(55, r.h, -4.4, 56, r.h + 2, -4.3, m.panelWarm);
+    b.box(53.4, 3.1, -4.4, 54.7, 4.1, -4.36, m.window, undefined, true); b.box(55, r.h, -4.4, 56, r.h + 2, -4.3, m.panelWarm);
     b.box(51, 5.7, -5.5, 56.6, 5.9, -4.1, m.beam); this.snowCap(b, 51, 56.6, 5.9, -5.5, -4.1, 0.8);
     // Hoher Steg, abgehängt
     b.box(g.x0, g.y0, -2.6, g.x1, g.y, 0.95, m.beam, m.floorTop); this.snowCap(b, g.x0, g.x1, g.y, -2.5, -0.6, 0.7);

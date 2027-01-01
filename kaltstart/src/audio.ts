@@ -45,6 +45,7 @@ export class Sound {
       case 'land': this.tone(110, 45, 0.4, 0.13); this.burst(600, 0.8, 0.22, 0.1); break;
       case 'hardland': this.tone(90, 32, 0.75, 0.28); this.burst(380, 0.7, 0.5, 0.25); this.tone(620, 590, 0.03, 0.5, 'triangle'); break;
       case 'roll': this.burst(500, 0.6, 0.22, 0.35, 'bandpass', 260); break;
+      case 'cover': this.burst(620, 0.7, 0.2, 0.2, 'bandpass', 300); this.tone(95, 60, 0.16, 0.1); break;
       case 'grab': this.burst(1300, 2, 0.24, 0.07); this.tone(210, 170, 0.14, 0.1, 'triangle'); break;
       case 'climb': this.burst(460, 0.8, 0.13, 0.42); break;
       case 'force': this.tone(60, 130, 0.3, 1.1, 'sawtooth'); this.burst(2400, 5, 0.16, 1.2, 'bandpass', 900); break;

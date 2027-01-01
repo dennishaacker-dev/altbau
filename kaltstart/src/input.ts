@@ -8,8 +8,8 @@ const KEYS: Record<string, Btn> = {
 // Standard-Belegung: 0 = A/Kreuz, 1 = B/Kreis, 2 = X/Quadrat, 3 = Y/Dreieck, 7 = RT, 9 = Menü, 12–15 = Steuerkreuz
 const PAD: [number, Btn][] = [[0, 'jump'], [1, 'roll'], [5, 'roll'], [2, 'use'], [3, 'melee'], [7, 'shoot'], [9, 'menu'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 const LABEL: Record<'pad' | 'key' | 'touch', Partial<Record<Btn, string>>> = {
-  pad: { jump: 'A', roll: 'B', use: 'X', melee: 'Y', shoot: 'RT', menu: '☰' }, key: { jump: 'Leertaste', roll: 'Umschalt', use: 'E', melee: 'J', shoot: 'L', menu: 'Esc' },
-  touch: { jump: 'A', roll: 'B', use: 'X', melee: 'Y', shoot: 'R', menu: 'II' }, // TOUCH
+  pad: { jump: 'A', roll: 'B', use: 'X', melee: 'Y', shoot: 'RT', menu: '☰', up: '↑' }, key: { jump: 'Leertaste', roll: 'Umschalt', use: 'E', melee: 'J', shoot: 'L', menu: 'Esc', up: 'W' },
+  touch: { jump: 'A', roll: 'B', use: 'X', melee: 'Y', shoot: 'R', menu: 'II', up: '↑' }, // TOUCH
 };
 
 export class Input {

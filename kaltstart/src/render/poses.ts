@@ -100,6 +100,7 @@ export function poseFor(p: Actor, time: number): Posed {
 const D2 = Math.PI / 180;
 interface Posed { pose: Pose; blend: number; ik: number }
 
+const COVER = P({ yaw: -60, lean: -4, curl: 0, head: 2, lt: 4, lk: 8, rt: -4, rk: 10, la: -12, le: 22, lo: 24, ra: 22, re: 128, ro: 4 });
 const GUARD = P({ lt: 22, lk: 24, rt: -20, rk: 22, rf: -4, lean: 9, curl: 6, head: -6, la: 62, le: 82, ra: 24, re: 96, lo: 14, ro: 14 });
 /** Ausholen, Treffer, Nachschwingen */
 const SWINGS: Record<Move, [Pose, Pose, number]> = {
@@ -160,6 +161,11 @@ function basePose(p: Actor, time: number): Posed {
     case 'melee': {
       const [wind, hit, at] = SWINGS[p.move], k = c01(p.t / p.moveTime);
       return { pose: seq([[0, GUARD], [at * 0.72, wind], [at, hit], [Math.min(0.9, at + 0.24), hit], [1, GUARD]], k), blend: 60, ik: 0 };
+    }
+    case 'cover': {
+      if (p.aiming) return { pose: P({ ...IDLE, lt: 20, lk: 18, rt: -16, rk: 14 }), blend: 40, ik: 0 };
+      const b = Math.sin(time * 1.5);
+      return { pose: { ...COVER, curl: b * 1.5, twist: Math.sin(time * 0.9) * 14, ra: COVER.ra + b }, blend: 18, ik: 0 };
     }
     case 'hurt': return { pose: P({ lean: -24, curl: -8, head: 18, twist: 20, lt: 30, lk: 28, rt: -26, rk: 40, la: 54, le: 30, ra: -20, re: 50, lo: 34, ro: 30 }), blend: 34, ik: 0 };
     case 'dead': {

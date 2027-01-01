@@ -1,6 +1,6 @@
 import type { Actor, Move, State } from './actor';
 import type { Cyberware } from './cyberware';
-import type { Solid } from './level';
+import { L, type Solid } from './level';
 
 export interface Intent {
   x: number;
@@ -19,7 +19,7 @@ export const idle = (): Intent => ({ x: 0, y: 0, jump: false, jumpPressed: false
 export type GameEvent =
   | 'jump' | 'servo' | 'land' | 'hardland' | 'step' | 'roll' | 'grab' | 'climb'
   | 'force' | 'forced' | 'pickup' | 'denied' | 'respawn' | 'dock' | 'exit' | 'empty'
-  | 'shoot' | 'reload' | 'dry' | 'swing' | 'heavy' | 'dash' | 'hit' | 'clank' | 'break' | 'kill' | 'takedown'
+  | 'cover' | 'shoot' | 'reload' | 'dry' | 'swing' | 'heavy' | 'dash' | 'hit' | 'clank' | 'break' | 'kill' | 'takedown'
   | 'gshoot' | 'gaim' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint';
 
 export const T = {
@@ -48,7 +48,7 @@ export const MOVES: Record<'jab' | 'cross' | 'kick' | 'heavy', { time: number; a
 };
 
 export class Player implements Actor {
-  x: number; y: number;
+  x: number; y: number; z = 0;
   prevX: number; prevY: number;
   vx = 0; vy = 0;
   face: 1 | -1 = 1;
@@ -58,6 +58,9 @@ export class Player implements Actor {
   sneak = false;    // Ducken ist eingeschaltet (Umschalter)
   tight = false;
   private downHeld = false;
+  /** Restzeit, in der man sich aus der Nische lehnt */
+  outT = 0;
+  private peek = 0;
   travel = 0;       // zurückgelegte Strecke, treibt den Laufzyklus
   servoT = 99;      // Zeit seit letztem Servosprung
   ledge = { x: 0, y: 0 };
@@ -102,7 +105,11 @@ export class Player implements Actor {
 
   get grounded() { return this.state !== 'air' && this.state !== 'hang' && this.state !== 'climb' && this.state !== 'gone'; }
   get alive() { return this.state !== 'dead'; }
-  get aiming() { return this.drawnT > 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'land'); }
+  get aiming() { return this.drawnT > 0 && (this.state === 'ground' || this.state === 'air' || this.state === 'land' || (this.state === 'cover' && this.outT > 0)); }
+  /** In der Nische: unsichtbar für Streifen und für Kugeln nicht zu treffen */
+  get hidden() { return this.state === 'cover' && this.outT <= 0 && this.t > 0.12; }
+  /** Nische in Reichweite */
+  get niche() { return L.niches.find(n => Math.abs(n.x - this.x) < 0.7 && Math.abs(n.y - this.y) < 0.1); }
   /** Unverwundbar in der Mitte der Rolle */
   get evading() { return (this.state === 'roll' && this.t > 0.03 && this.t < 0.44) || this.state === 'gone'; }
   get h() { return this.low || this.state === 'roll' ? T.hLow : T.h; }
@@ -186,7 +193,7 @@ export class Player implements Actor {
   }
   hurt(dmg: number, dir: number) {
     if (!this.alive || this.evading) return false;
-    this.hp -= dmg; this.hitT = 0;
+    this.hp -= dmg; this.hitT = 0; this.outT = this.peek = 0;
     const midair = !this.grounded;
     this.vx = dir * 3.4;
     if (this.hp <= 0) { this.low = false; this.vx = dir * 2.6; this.vy = 0; this.set('dead'); this.events.push('die'); return true; }
@@ -199,7 +206,17 @@ export class Player implements Actor {
     this.fired = false;
     this.shotT += dt; this.drawnT -= dt;
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.mag = T.mag; }
-    const ok = this.state === 'ground' || this.state === 'air' || this.state === 'land';
+    if (this.state === 'cover') {
+      this.outT -= dt;
+      if (i.shootPressed && this.outT <= 0) {
+        // Erst herauslehnen, dann fällt der Schuss
+        if (this.reloadT > 0) { this.events.push('dry'); return; }
+        this.outT = 0.62; this.peek = 0.13; this.drawnT = 0.62; return;
+      }
+      if (this.peek > 0) { this.peek -= dt; if (this.peek > 0) return; i = { ...i, shootPressed: true }; this.shotT = 99; }
+      if (i.shootPressed) this.outT = 0.5;
+    }
+    const ok = this.state === 'cover' || this.state === 'ground' || this.state === 'air' || this.state === 'land';
     if (!i.shootPressed || !ok || this.shotT < T.shotGap) return;
     if (this.reloadT > 0) { this.events.push('dry'); return; }
     this.fired = true; this.shotT = 0; this.drawnT = T.drawn;
@@ -217,7 +234,16 @@ export class Player implements Actor {
     const down = !this.downHeld && i.y < -0.7;
     this.downHeld = this.downHeld ? i.y < -0.35 : i.y < -0.7;
     if (down && (this.state === 'ground' || this.state === 'roll' || this.state === 'land' || this.state === 'melee')) this.sneak = !this.sneak;
-    if (i.y > 0.7 && this.state === 'ground') this.sneak = false;
+    if (i.y > 0.7 && this.state === 'ground') {
+      const n = this.niche;
+      if (n && Math.abs(i.x) < 0.5 && this.t > 0.15 && this.canStand()) {
+        this.vx = 0; this.low = this.sneak = false; this.drawnT = 0; this.outT = this.peek = 0;
+        this.set('cover'); this.events.push('cover');
+      }
+      this.sneak = false;
+    }
+    const back = this.state !== 'cover' ? 0 : this.outT > 0 ? -0.5 : -1.1;
+    this.z = approach(this.z, back, 7 * dt);
     this.tight = this.low && !this.canStand();
     if (i.jumpPressed) this.buffered = 0;
     if (this.grounded) { this.cyber.recharge(dt); this.sinceGround = 0; } else this.sinceGround += dt;
@@ -340,6 +366,15 @@ export class Player implements Actor {
         this.moveX(this.vx * dt);
         if (!this.onFloor()) { this.vy = Math.max(-T.vMax, this.vy - T.gDown * dt); this.moveY(this.vy * dt); }
         if (this.state === 'hurt' && this.t > 0.3) this.set('ground');
+        break;
+      }
+      case 'cover': {
+        const n = this.niche;
+        if (n) this.x = approach(this.x, n.x, 3 * dt);
+        this.vx = 0;
+        if (i.rollPressed) this.beginRoll(ax);
+        else if (this.buffered < T.buffer) this.jump();
+        else if (this.t > 0.2 && this.peek <= 0 && (Math.abs(ax) > 0.5 || i.y < -0.7 || i.meleePressed)) { if (ax) this.face = ax > 0 ? 1 : -1; this.drawnT = 0; this.set('ground'); }
         break;
       }
       case 'use':

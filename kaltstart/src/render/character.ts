@@ -66,10 +66,10 @@ export class Character {
     this.cam.layers.set(CHAR_LAYER);
 
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.ShaderMaterial({
-      uniforms: { m: { value: this.rt.texture }, px: { value: 1 / RT }, hit: { value: 0 } },
+      uniforms: { m: { value: this.rt.texture }, px: { value: 1 / RT }, hit: { value: 0 }, shade: { value: 1 } },
       vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       // Helligkeit in Stufen mit leichtem Dithering: gemalte Farbflächen statt glattem 3D-Licht
-      fragmentShader: /* glsl */`uniform sampler2D m;uniform float px,hit;varying vec2 u;
+      fragmentShader: /* glsl */`uniform sampler2D m;uniform float px,hit,shade;varying vec2 u;
         void main(){vec4 c=texture2D(m,u);
           if(c.a<.5){
             float n=max(max(texture2D(m,u+vec2(px,0.)).a,texture2D(m,u-vec2(px,0.)).a),max(texture2D(m,u+vec2(0.,px)).a,texture2D(m,u-vec2(0.,px)).a));
@@ -77,7 +77,7 @@ export class Character {
           float l=max(c.r,max(c.g,c.b))+1e-4,s=pow(l,.45);
           vec2 q=floor(u/px);float d=mod(q.x+q.y,2.)*.5-.25;
           float b=l>1.3?s:max(.5,floor(s*11.+d*.7+.5))/11.;
-          gl_FragColor=vec4(mix(c.rgb/l*pow(b,1./.45),vec3(1.5,.5,.35),hit),1.);}`,
+          gl_FragColor=vec4(mix(c.rgb/l*pow(b,1./.45),vec3(1.5,.5,.35),hit)*shade,1.);}`,
       transparent: true,
     }));
     this.quad.renderOrder = 1;
@@ -196,7 +196,7 @@ export class Character {
     const y = ground + (p.hipY - ground) * p.free;
     hips.position.set(0, y, 0);
     this.root.rotation.set(0, this.yaw, 0);
-    this.root.position.set(player.x, player.y, 0);
+    this.root.position.set(player.x, player.y, player.z);
     if (p.roll) {
       // Rolle: ganzen Körper drehen, dann so verschieben, dass der tiefste Punkt den Boden berührt
       hips.rotation.z = -p.roll * D; hips.position.y = 0;
@@ -291,7 +291,9 @@ export class Character {
     if (ik > 0.01) this.reach(player, ik);
     const n = hero ? Math.max(1, Math.round(dt * 90)) : 0; for (let i = 0; i < n; i++) this.simCloth(dt / n, time, player);
 
-    this.quad.position.set(rx, ry + MID, 0.06);
+    this.quad.position.set(rx, ry + MID, 0.06 + player.z);
+    // im Schatten der Nische
+    const uni = (this.quad.material as THREE.ShaderMaterial).uniforms; uni.shade.value = 1 - 0.5 * Math.min(1, Math.max(0, (-player.z - 0.5) / 0.6));
     (this.quad.material as THREE.ShaderMaterial).uniforms.hit.value = Math.max(0, 1 - player.hitT / 0.14) * 0.85;
     this.visor.color.setRGB(6, 0.7, 0.3).multiplyScalar(player.state === 'dead' ? Math.max(0.03, 1 - player.t) : 1);
     const boost = Math.max(0, 1 - player.servoT / 0.5), energy = cyber?.energy ?? 0, legs = !!cyber?.has('legs'), arm = !!cyber?.has('arm'), ready = energy >= 1 ? 1 : 0.15;
@@ -308,7 +310,7 @@ export class Character {
     for (const o of this.armParts) o.visible = arm;
     for (const o of this.skinArm) o.visible = !arm;
     const baton = this.look === 'shield' || (player.state === 'melee' && player.move === 'baton');
-    this.gunMesh.visible = hero ? player.aiming : !baton; this.batonMesh.visible = !hero && baton;
+    this.gunMesh.visible = hero ? player.aiming || player.state === 'cover' : !baton; this.batonMesh.visible = !hero && baton;
     if (player.state === 'dead') this.gunMesh.visible = this.batonMesh.visible = false; this.shieldMesh.visible = shield;
     this.cloth.geometry.attributes.position.needsUpdate = true;
     for (const { m, mat } of this.meshes) m.material = mat;

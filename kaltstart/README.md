@@ -18,6 +18,7 @@ npm run build    # alles in einer einzigen dist/index.html
 | Springen, hochziehen | A | Leertaste |
 | Rollen | B / RB | Umschalt |
 | Ducken an/aus, Kante loslassen | nach unten | S |
+| In Hauseingang in Deckung gehen | nach oben | W |
 | Benutzen | X | E |
 | Schlagen, von hinten ausschalten | Y | J |
 | Schießen | RT | L oder F |
@@ -34,6 +35,7 @@ npm run build    # alles in einer einzigen dist/index.html
 
 - **Schütze:** entdeckt auf Sicht oder durch Lärm, zielt sichtbar mit roter Linie, schießt dann zweimal. Rollen oder hinter Kisten ducken.
 - **Schildträger:** blockt von vorn alles außer dem schweren Hieb. Nach seinem Stoß ist er kurz offen, von hinten immer verwundbar.
+- **Hauseingänge** (`L.niches`): Dort gehen Streifen vorbei und Kugeln daneben. Schießen lehnt einen kurz heraus, vorbeilaufende Wachen lassen sich von jeder Seite ausschalten. Wer gesehen hat, wohin man verschwindet, kommt nachsehen.
 - Ahnungslose Wachen fallen von hinten lautlos. Posten und Verhalten: `GUARDS` in `src/sim/level.ts`, `src/sim/guard.ts`.
 
 ## Aufbau

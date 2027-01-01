@@ -46,6 +46,7 @@ Kartenentwurf: `design/karte.html`, dazu `node design/karte-pruefen.mjs` (sucht 
 - Gespeichert wird an Stationen, beim Raumwechsel und bei Funden, im Browser unter `kaltstart-1`.
 - Duo im Turm: `mate` in `GUARDS` verknüpft Schildträger und Schützen. Der Schütze bleibt hinter dem Schild (`G.behind`), der Schild senkt sich nur, während er feuert.
 - Schöne Grafik: `src/render/depth.ts` (nasser Boden mit Spiegelung, Umgebungsverdeckung, Tiefenschärfe), je Raum eine eigene Bodenoberfläche, umschaltbar im Pausenmenü.
+- Nebel: `src/render/fog.ts`, Dichte je Raum in `ROOM` (bisher nur Kühltunnel), reagiert auf Lampen, Schüsse, Dampfdüsen und Figuren.
 - Schnee: `src/render/drift.ts` bewegt die losen Brocken auf dem Weg, `wake` in `fx.ts` zieht die Flocken mit.
 - Anfangsszene: `src/intro.ts` enthält Zeiten (`CUE`), Funksprüche (`RADIO`) und Kamerafahrt (`shot`), `src/render/canyon.ts` die Schlucht. Sie läuft nur bei einem neuen Spiel und lässt sich überspringen.
 - Böen auf den Dächern: `windAt`. Lichtschranken: `GATES`, wer sichtbar hineinläuft, löst Alarm und ein Schott aus.

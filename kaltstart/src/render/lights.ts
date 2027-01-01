@@ -9,6 +9,8 @@ export interface LampDef { x: number; y: number; z: number; color: number; k: nu
 export class LightPool {
   defs: LampDef[] = [];
   private points: THREE.PointLight[] = []; private spots: THREE.SpotLight[] = [];
+  /** Lampen, die gerade wirklich leuchten */
+  get lit(): (THREE.PointLight | THREE.SpotLight)[] { return [...this.points, ...this.spots].filter(l => l.intensity > 0); }
   private v = new THREE.Vector3();
   constructor(scene: THREE.Scene, points: number, spots: number) {
     for (let i = 0; i < points; i++) { const l = new THREE.PointLight(0xffffff, 0, 8, 1.7); this.points.push(l); scene.add(l); }

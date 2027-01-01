@@ -14,7 +14,7 @@ export class Fx {
   gust = { value: 0 };
   group = new THREE.Group();
   /** Sog hinter der Figur: Spur aus Orten (xy) und Geschwindigkeit mal Stärke (zw) */
-  private trail = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -99, 0, 0)) };
+  readonly trail = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -99, 0, 0)) };
   private wakes = Array.from({ length: 16 }, () => ({ vx: 0, vy: 0, age: 9 })); private wakeAt = 0; private wakeT = 0;
   wake(dt: number, x: number, y: number, vx: number, vy: number) {
     const LIFE = 1.5, n = this.wakes.length; this.wakeT += dt;

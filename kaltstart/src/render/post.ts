@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { FogPass, type FogField } from './fog';
 import { FocusPass, ScenePass, makeSurroundings, mirror } from './depth';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
-export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
+export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, field: FogField) {
   const c = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
   // Zwei Wege: einfach, oder mit Tiefe für Verdeckung, Spiegelung und Schärfe
-  const plain = new RenderPass(scene, cam), deep = new ScenePass(scene, cam), focus = new FocusPass(deep);
-  for (const p of [plain, deep, focus]) c.addPass(p);
+  const plain = new RenderPass(scene, cam), deep = new ScenePass(scene, cam), fog = new FogPass(deep, field, cam), focus = new FocusPass(deep);
+  for (const p of [plain, deep, fog, focus]) c.addPass(p);
   scene.environment = makeSurroundings(r); scene.environmentIntensity = 0;
   c.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.75, 0.85));
   const grade = new ShaderPass({
@@ -29,8 +30,8 @@ export function makePost(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.
   });
   c.addPass(grade);
   /** `rich`: schöne Grafik, `env`: wie viel Himmel sich in Metall spiegelt */
-  const draw = (dt: number, rich: boolean, env = 0.55) => {
-    plain.enabled = !rich; deep.enabled = focus.enabled = rich; mirror.wet.value = rich ? 1 : 0;
+  const draw = (dt: number, rich: boolean, env = 0.55, foggy = false) => {
+    plain.enabled = !rich; fog.enabled = rich && foggy; deep.enabled = focus.enabled = rich; mirror.wet.value = rich ? 1 : 0;
     // Nur für die Umgebung, nicht für die Figuren: die werden vorher einzeln gezeichnet
     scene.environmentIntensity = rich ? env : 0; c.render(dt); scene.environmentIntensity = 0;
   };

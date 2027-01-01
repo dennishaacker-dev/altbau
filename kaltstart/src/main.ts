@@ -5,6 +5,7 @@ import { Sound } from './audio';
 import { Input } from './input';
 import { CHAR_LAYER, Character } from './render/character';
 import { Fx } from './render/fx';
+import { FogField } from './render/fog';
 import { makePost } from './render/post';
 import { World } from './render/world';
 import { IMPLANTS } from './sim/cyberware';
@@ -27,7 +28,7 @@ const fx = new Fx(), world = new World(fx), hero = new Character(world.scene);
 const squad = GUARDS.map(g => new Character(world.scene, g.kind));
 // Figuren liegen auf einer eigenen Ebene: Alle Lampen der Welt müssen dort mitleuchten
 world.scene.traverse(o => { if (o instanceof THREE.Light) o.layers.enable(CHAR_LAYER); });
-const post = makePost(renderer, world.scene, cam);
+const fog = new FogField(world.pool, fx.trail.value), post = makePost(renderer, world.scene, cam, fog);
 const input = new Input(), ui = new Ui(), sound = new Sound();
 let game = new Game();
 const intro = new Intro();
@@ -238,7 +239,8 @@ function draw(dt: number) {
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
   sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
-  post.draw(dt, rich, SKY[game.room]);
+  fog.update(game, dt, time, look.x); for (const m of world.flatMist) m.visible = !rich;
+  post.draw(dt, rich, SKY[game.room], fog.on(game));
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
 

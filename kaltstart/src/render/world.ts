@@ -88,6 +88,8 @@ export class World {
   private items: { o: THREE.Object3D; id: Find; y: number }[] = [];
   private cars: { o: THREE.Group; v: number; x0: number; x1: number }[] = [];
   pool: LightPool;
+  /** Gemalte Nebelschwaden, die der echte Nebel ersetzt */
+  flatMist: THREE.Object3D[] = [];
   private rooms: Rooms;
   private roofs: Roofs;
   private tower: Tower;

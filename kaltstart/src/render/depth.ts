@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { rng } from './pix';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 
-const VERT = `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+export const VERT = `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 /** Tiefenpuffer lesen: lineare Tiefe und Ort in der Welt */
-const DEPTH = /* glsl */`uniform sampler2D dep;uniform mat4 inv;uniform vec2 nf,res;varying vec2 u;
+export const DEPTH = /* glsl */`uniform sampler2D dep;uniform mat4 inv;uniform vec2 nf,res;varying vec2 u;
 float lin(vec2 p){float d=textureLod(dep,p,0.).r*2.-1.;return 2.*nf.x*nf.y/(nf.y+nf.x-d*(nf.y-nf.x));}
 vec3 pos(vec2 p){vec4 w=inv*vec4(vec3(p,textureLod(dep,p,0.).r)*2.-1.,1.);return w.xyz/w.w;}`;
 

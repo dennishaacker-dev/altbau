@@ -290,6 +290,18 @@ export class Character {
     }
   }
 
+  private st = { x: 0, y: 0, z: 0, mid: 0, wide: 0, cloak: 0, l: new THREE.Vector3(), r: new THREE.Vector3() }; private sv = new THREE.Vector3();
+  /** Wo die Figur den Boden verdeckt, für den Schatten unter ihr. null: nicht im Bild */
+  stance() {
+    if (!this.quad.visible) return null;
+    const s = this.st, q = this.quad.position, dx = q.x - this.root.position.x, dy = q.y - MID - this.root.position.y;
+    s.x = q.x; s.y = q.y - MID; s.z = q.z - 0.06; s.cloak = (this.quad.material as THREE.ShaderMaterial).uniforms.cloak.value;
+    this.j.lf.getWorldPosition(s.l); this.j.rf.getWorldPosition(s.r); let a = Math.min(s.l.x, s.r.x), b = Math.max(s.l.x, s.r.x);
+    for (const o of [this.hips, this.head]) { const x = o.getWorldPosition(this.sv).x; a = Math.min(a, x); b = Math.max(b, x); }
+    for (const f of [s.l, s.r]) { f.x += dx; f.y += dy; }
+    s.mid = (a + b) / 2 + dx; s.wide = (b - a) / 2; return s;
+  }
+
   /** `shield`: trägt noch seinen Schild. `cyber` ist bei Wachen null. */
   update(player: Actor, cyber: Cyberware | null, dt: number, time: number, renderer: THREE.WebGLRenderer, rx: number, ry: number, shield = false, camX = rx, open = false) {
     const near = Math.abs(rx - camX) < 17;

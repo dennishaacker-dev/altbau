@@ -5,7 +5,7 @@ import type { Find, Game } from '../sim/game';
 import { PPM, rng } from './pix';
 import { cityTexture, gliderTexture, makeMaterials, type Mats } from './textures';
 import type { Fx } from './fx';
-import { LightPool } from './lights';
+import { LAMP_SHADE, LightPool } from './lights';
 import { Rooms } from './rooms';
 import { Roofs } from './roofs';
 import { makeWet, puddle } from './depth';
@@ -106,7 +106,8 @@ export class World {
   private search: THREE.Mesh[] = [];
 
   constructor(readonly fx: Fx) {
-    const m = this.mats = makeMaterials(); makeWet(m.floorTop); const s = this.scene, b = new Batch();
+    const m = this.mats = makeMaterials(); makeWet(m.floorTop); for (const q of [m.snow, m.cont, m.contCold]) q.onBeforeCompile = z => { z.fragmentShader = z.fragmentShader.replace('#include <opaque_fragment>', LAMP_SHADE + '\n#include <opaque_fragment>'); };
+    const s = this.scene, b = new Batch();
     s.add(fx.group);
     this.pool = new LightPool(s, 8, 3);
     s.fog = new THREE.FogExp2(0x2a1c18, 0.012);
@@ -456,6 +457,11 @@ export class World {
   lamp(x: number, y: number, z: number, col: number, k: number, seed = 0) {
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.36, 0.15), col === 0xff3a20 ? this.mats.lampR : this.mats.lampW); box.position.set(x, y, z); this.scene.add(box);
     this.pool.defs.push({ x, y, z, color: col, k, dist: 13, halo: this.fx.halo(x, y, z + 0.3, 3.4, col, 0.3), seed, spot: true });
+  }
+
+  /** Deckenlicht ohne Lampenkasten: rundum schwächer, dafür nach unten ein Kegel, der Schatten werfen kann */
+  overhead(x: number, y: number, z: number, color: number, k: number, dist: number, seed = 0) {
+    this.pool.defs.push({ x, y, z, color, k: k * 0.7, dist, seed }, { x, y, z, color, k: k * 0.7, dist: dist + 2, seed, spot: true });
   }
 
   private lights() {

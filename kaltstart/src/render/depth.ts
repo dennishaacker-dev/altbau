@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAMP_SHADE } from './lights';
 import { rng } from './pix';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 
@@ -57,6 +58,7 @@ export function makeWet(m: THREE.MeshStandardMaterial) {
             vec4 h=textureLod(hist,p,0.);float dz=c.w-h.a;if(dz>0.&&dz<.3+tt*.4){hit=min(textureLod(hist,p,1.+ice*.7+min(tt*.7,1.7)).rgb,vec3(2.2));break;}}
           acc+=hit*.25;}
         outgoingLight=mix(outgoingLight,acc,mix(.14*wm*(1.-.5*oil),.5-.1*ice,pud));}
+      ${LAMP_SHADE}
       #include <opaque_fragment>`);
   };
 }

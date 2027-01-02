@@ -69,7 +69,7 @@ export class Tower {
     for (const [x0, x1, q] of [[s2.x0, s2.x1, s2.y], [s3.x0, top.x0, s3.y]]) { b.box(x0, q - 0.4, -3, x1, q, 0.95, m.beam, m.floorTop); b.box(x0, q - 0.1, 0.95, x1, q, 1, m.hazard); }
     for (const x of [434.3, 437.7]) b.tube([[x, 0, -4.4], [x, C.ceil, -4.4]], 0.13, m.pipeRust, 8);
     for (const [x, k] of [[421, 0], [430.6, 4]]) { w.lamp(x, 4.6, -1.4, 0xa6ecff, 56, k); w.fx.beam([x - 0.4, 4.5], [x + 0.4, 4.5], [x - 2, 0], [x + 2, 0], -1.25, 0x8ad8f0, 0.22); }
-    this.light(417, 2.8, -1.2, 0xff3a20, 24, 9); this.light(425.8, 2.5, -1.4, 0xff8a40, 16, 8); this.light(436.3, 4.4, -1.6, 0xff8a40, 22, 9); this.light(439.7, 7.8, -1.6, 0x7fd8f0, 30, 10); this.light(435.5, 8.2, -1.4, 0xff8a40, 30, 10); w.lamp(439.7, 12, -1.4, 0xa6ecff, 46);
+    this.light(417, 2.8, -1.2, 0xff3a20, 24, 9); this.light(425.8, 2.5, -1.4, 0xff8a40, 16, 8); this.light(436.3, 4.4, -1.6, 0xff8a40, 22, 9, true); this.light(439.7, 7.8, -1.6, 0x7fd8f0, 30, 10); this.light(435.5, 8.2, -1.4, 0xff8a40, 30, 10, true); w.lamp(439.7, 12, -1.4, 0xa6ecff, 46);
     w.flatMist.push(w.fx.mist(425, 1.1, -4.6, 26, 4.5, 0x3c6a72, 0x3c6a72, 0.45, 0.07)); w.flatMist.push(w.fx.mist(420, 0.5, 1.4, 42, 3, 0x35626a, 0x35626a, 0.2, 0.1, 0.3));
   }
 
@@ -105,7 +105,7 @@ export class Tower {
   private bar(x: number, y: number) {
     const o = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.4, 0.05), new THREE.MeshBasicMaterial({ color: 0xffffff })); o.position.set(x, y, -2.36); this.w.scene.add(o); this.bars.push(o);
   }
-  private light(x: number, y: number, z: number, color: number, k: number, dist: number) { this.w.pool.defs.push({ x, y, z, color, k, dist }); this.w.fx.halo(x, y, z - 0.2, 2.4, color, 0.35); }
+  private light(x: number, y: number, z: number, color: number, k: number, dist: number, top = false) { if (top) this.w.overhead(x, y, z, color, k, dist); else this.w.pool.defs.push({ x, y, z, color, k, dist }); this.w.fx.halo(x, y, z - 0.2, 2.4, color, 0.35); }
 
   update(g: Game, t: number) {
     const k = g.vaultOpen, e = Math.max(0, (k - 0.2) / 0.8);

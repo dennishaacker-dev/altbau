@@ -6,6 +6,7 @@ import { Input } from './input';
 import { CHAR_LAYER, Character } from './render/character';
 import { Fx } from './render/fx';
 import { FogField } from './render/fog';
+import { FootShade } from './render/shade';
 import { makePost } from './render/post';
 import { World } from './render/world';
 import { IMPLANTS } from './sim/cyberware';
@@ -26,6 +27,7 @@ const FOV = 28, DIST = 18.6;
 const cam = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 200);
 const fx = new Fx(), world = new World(fx), hero = new Character(world.scene);
 const squad = GUARDS.map(g => new Character(world.scene, g.kind));
+const shade = new FootShade(world.scene, [hero, ...squad]);
 // Figuren liegen auf einer eigenen Ebene: Alle Lampen der Welt müssen dort mitleuchten
 world.scene.traverse(o => { if (o instanceof THREE.Light) o.layers.enable(CHAR_LAYER); });
 const fog = new FogField(world.pool, fx.trail.value), post = makePost(renderer, world.scene, cam, fog);
@@ -236,6 +238,7 @@ function draw(dt: number) {
   hero.update(p, game.cyber, dt, time, renderer, rx, ry, false, scene && !scene.body ? 1e9 : rx);
   if (scene && !scene.canyon && scene.y < 7.5 && scene.thrust > 0.4) fx.emit(1, scene.x + (Math.random() < 0.5 ? -4 : 3.6), 0.05, 1.5, (Math.random() - 0.5) * 9, 0.3, 2.5, WHITE, 0.6, 0);
   squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x, g.shield && !g.shieldUp && g.state !== 'hurt'); });
+  shade.update(game.solids, (x, y) => world.snowy(x, y)); world.pool.shadows = rich;
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
   if (ui.screen === null && intro.state !== 'run') sound.jets(game.time, p.x);

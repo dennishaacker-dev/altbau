@@ -102,7 +102,7 @@ export class Rooms {
     b.box(l - 10, -4, 2.1, r + 10, -1.5, 3.1, m.dark);
     for (const [x, q] of [[215.3, 0.3], [233.2, 0.25], [247.2, 0.3]]) b.box(x, -4, 5, x + q, 16, 5.3, m.dark);
 
-    const P = (x: number, y: number, z: number, color: number, k: number, dist: number, seed = 0) => { w.pool.defs.push({ x, y, z, color, k, dist, seed }); w.fx.halo(x, y, z - 0.2, 2.4, color, 0.4); };
+    const P = (x: number, y: number, z: number, color: number, k: number, dist: number, seed = 0) => { if (y > 2.6) w.overhead(x, y, z, color, k, dist, seed); else w.pool.defs.push({ x, y, z, color, k, dist, seed }); w.fx.halo(x, y, z - 0.2, 2.4, color, 0.4); };
     P(246.8, 2.7, -1.2, 0xff8a40, 22, 9); P(240.2, 2.95, -1, 0x7fd8f0, 24, 9, 5); P(233, 2.7, -1.5, 0xff3a20, 20, 9); P(229.2, 0.8, -1.8, 0xff3a20, 9, 5); P(224.2, 2.9, -1, 0xff9a40, 16, 8); P(218.4, 2.95, -1, 0x7fd8f0, 26, 10); P(206.8, 2.8, -1.2, 0xff8a40, 14, 7);
     P(250, 11.5, -1.5, 0x7fd8f0, 30, 12); P(203.8, 11.8, -1.5, 0xff8a40, 34, 13); P(203.8, 3.2, -2, 0x30f0dc, 8, 7);
     w.fx.beam([202.4, 13.8], [205.2, 13.8], [202.2, 0], [205.4, 0], -2.9, 0xff8a4a, 0.5); w.fx.beam([248.6, 13.8], [251.5, 13.8], [248.2, 0], [251.8, 0], -2.9, 0x86c8dc, 0.4);

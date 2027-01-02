@@ -8,9 +8,9 @@ export type Find = 'shard' | 'chip' | 'cell' | 'servos' | 'shard2' | 'shard3' | 
 export type Opened = 'door' | 'locker' | 'hatch' | 'grate' | 'vault';
 export interface Save {
   v: 1; x: number; y: number; finds: Find[]; open: Opened[]; owned: ImplantId[]; installed: ImplantId[];
-  capacity: number; energyMax: number; visited: string[]; time: number; deaths: number; spotted: number; covers: number;
+  capacity: number; energyMax: number; visited: string[]; time: number; deaths: number; spotted: number;
 }
-export interface Prompt { text: string; ok: boolean; x: number; y: number; btn?: 'use' | 'melee' | 'up' | 'cloak' }
+export interface Prompt { text: string; ok: boolean; x: number; y: number; btn?: 'use' | 'melee' | 'cloak' }
 export interface Bullet { x: number; y: number; vx: number; vy: number; mine: boolean; life: number }
 /** Einmalige Effekte mit Ort, die die Darstellung abholt */
 export interface Spark { k: 'muzzle' | 'wall' | 'flesh' | 'clank' | 'break'; x: number; y: number; dir: number }
@@ -25,8 +25,6 @@ export class Game implements GuardWorld {
   checkpoint: { x: number; y: number } = { ...L.start };
   get kills() { return this.guards.filter(g => !g.alive).length; }
   spotted = 0;
-  /** Wie oft schon in Deckung: danach ist der Hinweis überflüssig */
-  covers = 0;
   deaths = 0;
   private calm = 0;
   constructor() { for (const g of this.guards) if (g.spec.mate !== undefined) g.mate = this.guards[g.spec.mate]; }
@@ -62,11 +60,11 @@ export class Game implements GuardWorld {
   save(): Save {
     const c = this.cyber;
     return { v: 1, ...this.checkpoint, finds: [...this.finds], open: [...this.open], owned: [...c.owned], installed: [...c.installed], capacity: c.capacity, energyMax: c.energyMax,
-      visited: [...this.visited], time: this.time, deaths: this.deaths, spotted: this.spotted, covers: this.covers };
+      visited: [...this.visited], time: this.time, deaths: this.deaths, spotted: this.spotted };
   }
   static load(s: Save) {
     const g = new Game(), c = g.cyber, p = g.player;
-    g.finds = new Set(s.finds); g.visited = new Set(s.visited); g.time = s.time; g.deaths = s.deaths; g.spotted = s.spotted; g.covers = s.covers;
+    g.finds = new Set(s.finds); g.visited = new Set(s.visited); g.time = s.time; g.deaths = s.deaths; g.spotted = s.spotted;
     c.owned = new Set(s.owned); c.installed = new Set(s.installed); c.capacity = s.capacity; c.energy = c.energyMax = s.energyMax;
     for (const o of s.open) g.unlock(o);
     g.checkpoint = { x: s.x, y: s.y }; p.safe = { ...g.checkpoint }; p.respawn();
@@ -128,7 +126,6 @@ export class Game implements GuardWorld {
     if (gust > 0 && this.wind === 0) p.events.push('gust');
     this.wind = gust; p.wind = gust > 0.3 ? -3 * gust : 0;
     p.step(DT, i);
-    if (p.events.includes('cover')) this.covers++;
     if (p.y < -5.5 && p.state !== 'dead') { if (p.x < 100) this.go(WAYS.shaftDown); else if (p.x < 180) this.go(WAYS.hatchDown); else p.set('gone'); }
     this.steam(); this.gates();
     this.combat();
@@ -377,7 +374,7 @@ export class Game implements GuardWorld {
       || way(C.goal.x, C.goal.y, 1, 'Mit dem Paket ans Pult', 2.5, () => { this.done = true; p.events.push('exit'); })
       || way(D.chute, 4.4, 0.9, 'Materialschacht hinunter', 2.7, () => this.go(WAYS.chute))) {
       // erledigt
-    } else if (this.covers < 2 && p.wall) this.prompt = { text: 'An die Wand drücken', ok: true, x: p.x, y: p.y + 2.3, btn: 'up' };
+    }
   }
 
   toggle(id: ImplantId) {

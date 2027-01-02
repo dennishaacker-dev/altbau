@@ -140,10 +140,8 @@ describe('Wände im Level', () => {
   it('jeder Schütze hat in seinem Revier eine Wand', () => {
     for (const s of GUARDS.filter(s => s.kind === 'gun')) expect(L.walls.some(w => w.y === s.y && w.x1 > s.lo && w.x0 < s.hi)).toBe(true);
   });
-  it('der Hinweis verschwindet, sobald man es ein paar Mal gemacht hat', () => {
-    const g = new Game(); g.step(idle()); expect(g.prompt?.btn).toBe('up');
-    for (let k = 0; k < 2; k++) { run(g, 0.4, i => { i.y = 1; }); run(g, 0.5, i => { i.y = -1; }); run(g, 0.3, i => { i.y = 1; }); run(g, 0.5, () => {}); }
-    at(g, 31); g.step(idle()); expect(g.prompt).toBeNull();
+  it('an Wänden erscheint kein Hinweis', () => {
+    const g = new Game(); g.step(idle()); expect(g.player.wall).toBe(true); expect(g.prompt).toBeNull();
   });
 });
 

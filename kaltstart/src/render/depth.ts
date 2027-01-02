@@ -113,11 +113,13 @@ export class ScenePass extends Pass {
 /** Unscharf werden nur ferne Stadt und der dunkle Vordergrund. Die Spielebene bleibt immer scharf. */
 export class FocusPass extends Pass {
   private q: FullScreenQuad; private m: THREE.ShaderMaterial;
+  /** Kamera frei im Raum: Entfernung, auf die scharf gestellt ist. 0 = Seitenansicht */
+  readonly at = { value: 0 };
   constructor(from: ScenePass) {
     super();
-    this.m = new THREE.ShaderMaterial({ uniforms: { ...from.shared, c: { value: null } }, vertexShader: VERT, depthTest: false, depthWrite: false, blending: THREE.NoBlending, fragmentShader: DEPTH + /* glsl */`uniform sampler2D c;
+    this.m = new THREE.ShaderMaterial({ uniforms: { ...from.shared, c: { value: null }, at: this.at }, vertexShader: VERT, depthTest: false, depthWrite: false, blending: THREE.NoBlending, fragmentShader: DEPTH + /* glsl */`uniform sampler2D c;uniform float at;
       // Größe des Unschärfekreises in Anteilen der Bildhöhe; negativ = Vordergrund
-      float coc(vec2 p){float z=pos(p).z;return z>3.4?-.0075*smoothstep(3.4,5.2,z):.0052*smoothstep(-9.,-34.,z);}
+      float coc(vec2 p){if(at>0.){float l=lin(p);return l<at?-.006*smoothstep(.62,.2,l/at):.0042*smoothstep(2.2,6.,l/at);}float z=pos(p).z;return z>3.4?-.0075*smoothstep(3.4,5.2,z):.0052*smoothstep(-9.,-34.,z);}
       float h(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
       void main(){float me=coc(u);vec3 s=textureLod(c,u,0.).rgb;float w=1.,r0=h(u*res/911.)*6.283;vec2 asp=vec2(res.y/res.x,1.);
         for(int i=0;i<28;i++){float k=sqrt((float(i)+.5)/28.)*.0075,a=r0+float(i)*2.39996;vec2 p=u+vec2(cos(a),sin(a))*asp*k;

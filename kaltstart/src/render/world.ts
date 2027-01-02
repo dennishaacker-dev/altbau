@@ -12,7 +12,7 @@ import { makeWet, puddle } from './depth';
 import { Drift, DriftMesh, type Foot } from './drift';
 import { Tower } from './tower';
 import { Canyon } from './canyon';
-import type { Intro } from '../intro';
+import type { Intro, Shot } from '../intro';
 
 /** Vorderkante der Wände am Weg */
 export const WALL_Z = -1.95;
@@ -102,8 +102,8 @@ export class World {
   private lampHead = new THREE.MeshBasicMaterial(); private lampTop = new THREE.MeshBasicMaterial(); private nose!: THREE.Sprite;
   private front: [THREE.Light, number][] = [];
   private sun!: THREE.DirectionalLight;
-  private core = 0;
-  private search: THREE.Mesh[] = [];
+  private core = 0; private mid = new THREE.Vector3(); private air: Shot | null = null; private puffs: { o: THREE.Sprite; v: number; life: number }[] = []; private puff = 0;
+  private search: THREE.Mesh[] = []; private fogC = new THREE.Color();
 
   constructor(readonly fx: Fx) {
     const m = this.mats = makeMaterials(); makeWet(m.floorTop); for (const q of [m.snow, m.cont, m.contCold]) q.onBeforeCompile = z => { z.fragmentShader = z.fragmentShader.replace('#include <opaque_fragment>', LAMP_SHADE + '\n#include <opaque_fragment>'); };
@@ -377,7 +377,7 @@ export class World {
   }
 
   private sky() {
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(1400, 120), new THREE.ShaderMaterial({
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(1400, 400), new THREE.ShaderMaterial({
       depthWrite: false, fog: false,
       vertexShader: `varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
       fragmentShader: /* glsl */`varying vec3 w;void main(){float h=clamp((w.y+14.)/62.,0.,1.);
@@ -452,6 +452,26 @@ export class World {
       this.pool.defs.push({ x: 0, y: 0, z: 0, color, k, dist, at: v => this.glider.localToWorld(v.set(x, y, z)), on: () => 1 - this.flight.locked * 0.45 });
     this.glider.scale.setScalar(1.12);
     this.scene.add(this.glider);
+    const maps = [3, 8, 21].map(seed => {
+      const c = document.createElement('canvas'), q = c.getContext('2d')!, r = rng(seed); c.width = c.height = 64;
+      for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = r() * 15, s = 7 + r() * 9, x = 32 + Math.cos(a) * d, y = 32 + Math.sin(a) * d, g = q.createRadialGradient(x, y, 0, x, y, s); g.addColorStop(0, 'rgba(255,255,255,.3)'); g.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = g; q.fillRect(0, 0, 64, 64); }
+      return new THREE.CanvasTexture(c);
+    });
+    for (let i = 0; i < 72; i++) { const o = this.fx.halo(0, 0, 0, 1, 0xffffff); o.material = new THREE.SpriteMaterial({ map: maps[i % 3], color: i % 2 ? 0xc79a86 : 0x9fa3ac, rotation: i, depthWrite: false, transparent: true }); o.visible = false; this.puffs.push({ o, v: 0, life: 0 }); }
+  }
+  /** Schneestaub, den die Rotoren am Boden zur Seite drücken; `k`: Stärke, `n`: sofort so viele Wolken */
+  blow(x: number, k: number, dt: number, n = 0) {
+    this.puff += k * dt * 26 + n;
+    for (const p of this.puffs) {
+      if (p.life <= 0) {
+        if (this.puff < 1) { p.o.visible = false; continue; }
+        this.puff--; const d = Math.random() < 0.5 ? -1 : 1; p.life = 1; p.v = d * (4 + Math.random() * 7) * (n ? 1.9 : 1);
+        p.o.visible = true; p.o.position.set(x + d * (1 + Math.random() * 3), 0.25, -2.6 + Math.random() * 3.6);
+      }
+      p.life -= dt / 1.3; p.v *= 1 - 1.9 * dt; p.o.position.x += p.v * dt; p.o.position.y += dt * 0.55;
+      p.o.scale.setScalar(1.4 + (1 - p.life) * 4.2); p.o.material.opacity = Math.max(0, Math.min(1, (1 - p.life) * 7) * p.life) * 0.95;
+    }
+    this.puff = Math.min(this.puff, 3);
   }
 
   lamp(x: number, y: number, z: number, col: number, k: number, seed = 0) {
@@ -504,10 +524,11 @@ export class World {
   /** Gleiter und Schlucht nach dem Drehbuch stellen */
   private fly(intro: Intro, dt: number, t: number, camX: number, camY: number) {
     const s = intro.shot, f = this.flight, g = this.glider, S = 1.12, cx = 3 * S, cy = 1.25 * S;
-    this.canyon.update(s.canyon, s.speed, s.wipe, camX, camY, dt);
+    this.canyon.update(s, camX, camY, dt); this.air = s;
     if (s.canyon) { this.drift.value += s.speed * dt; this.fx.gust.value += s.speed * dt * 0.8; } else this.drift.value = 0;
     const idle = intro.locked ? 0 : 1, a = s.tilt + Math.sin(t * 0.55) * 0.012 * idle;
-    g.rotation.z = a; g.position.set(s.x - cx * Math.cos(a) + cy * Math.sin(a), s.y + Math.sin(t * 0.8) * 0.07 * idle - cx * Math.sin(a) - cy * Math.cos(a), s.z);
+    // Gedreht wird um die Mitte des Gleiters
+    g.rotation.set(s.roll, 0, a, 'XYZ'); this.mid.set(cx, cy, 0.84).applyQuaternion(g.quaternion); g.position.set(s.x - this.mid.x, s.y + Math.sin(t * 0.8) * 0.07 * idle - this.mid.y, s.z + 0.84 - this.mid.z);
     f.locked += ((intro.locked ? 1 : 0) - f.locked) * Math.min(1, dt * 7); f.thrust += (s.thrust * idle - f.thrust) * Math.min(1, dt * 3);
     const on = 1 - f.locked, blink = intro.locked && t % 1.6 < 0.8 ? 1 : 0;
     this.lampHead.color.setRGB(0.15 + 3.2 * on, 0.18 + 3.8 * on, 0.2 + 4.2 * on); this.nose.material.opacity = on; this.headlight.visible = on > 0.3;
@@ -526,6 +547,9 @@ export class World {
     const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95, turm: 0.62 }[room];
     for (const [l, k] of this.front) l.intensity = k * dim;
     (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : room === 'dach' ? 0x1d2226 : 0x12262b);
+    // In der Schlucht verschwindet die Ferne im Abendlicht, nach hinten im kalten Dunst
+    const f = this.scene.fog as THREE.FogExp2, a = this.air; f.density = 0.012;
+    if (a?.canyon && a.free > 0) { const back = a.aim.x > a.eye.x; f.density = 0.012 + 0.008 * a.free; f.color.lerp(this.fogC.setHex(back ? 0x2c2428 : 0x8a4420), a.free); }
     this.rooms.update(g, t); this.roofs.update(g, dt, t); this.tower.update(g, t); this.tread(g, dt, camX);
     this.fx.gust.value -= dt * g.wind * 13;
     const k = g.doorOpen, lift = g.player.state === 'force' ? Math.max(0, (k - 0.25) / 0.75) : k;

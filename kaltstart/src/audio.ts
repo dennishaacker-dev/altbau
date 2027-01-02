@@ -37,6 +37,15 @@ export class Sound {
     const c = this.c; if (!c) return; const t = c.currentTime + delay, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(g).connect(this.out); o.start(t); o.stop(t + len + 0.05);
   }
+  /** Anschwellen und Abklingen: Spitze nach `up` Sekunden, danach fällt die Tonhöhe wie bei etwas, das vorbeirast */
+  private swell(up: number, down: number, vol: number, a: number, peak: number, b: number, type?: OscillatorType) {
+    const c = this.c; if (!c) return; const t = c.currentTime, g = c.createGain(), end = t + up + down;
+    g.gain.setValueAtTime(0.0008, t); g.gain.exponentialRampToValueAtTime(vol, t + up); g.gain.exponentialRampToValueAtTime(0.0008, end);
+    const bend = (q: AudioParam) => { q.setValueAtTime(a, t); q.exponentialRampToValueAtTime(peak, t + up); q.exponentialRampToValueAtTime(b, t + up + down * 0.6); };
+    if (type) { const o = c.createOscillator(), f = c.createBiquadFilter(); o.type = type; f.type = 'lowpass'; f.frequency.value = 700; bend(o.frequency); o.connect(f).connect(g); o.start(t); o.stop(end); }
+    else { const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.Q.value = 0.6; bend(f.frequency); s.connect(f).connect(g); s.start(t, Math.random()); s.stop(end); }
+    g.connect(this.out);
+  }
   private hum?: { g: GainNode; o: OscillatorNode[]; f: BiquadFilterNode };
   /** Triebwerk des Gleiters, 0 = aus */
   engine(k: number) {
@@ -91,7 +100,7 @@ export class Sound {
       t += d + (Math.random() < 0.16 ? 0.16 : 0.025);
     }
   }
-  play(e: GameEvent | 'ui' | 'in' | 'out') {
+  play(e: GameEvent | 'ui' | 'in' | 'out' | 'flyby' | 'horn' | 'hauler' | 'brake' | 'slam') {
     const r = 0.9 + Math.random() * 0.2;
     switch (e) {
       case 'step': this.burst(900 * r, 1.5, 0.16, 0.07); this.tone(95 * r, 55, 0.18, 0.07); this.tone(1700 * r, 1500, 0.012, 0.12, 'triangle'); break;
@@ -134,6 +143,11 @@ export class Sound {
       case 'gust': this.burst(260, 0.8, 0.5, 3.4, 'bandpass', 900); break;
       case 'enter': this.tone(70, 48, 0.25, 0.5); this.burst(300, 0.7, 0.15, 0.5); break;
       case 'checkpoint': this.tone(440, 660, 0.07, 0.4, 'triangle'); break;
+      case 'flyby': this.swell(0.42, 0.9, 2.6, 900, 2600, 260); this.swell(0.42, 0.9, 1.1, 190, 210, 90, 'sawtooth'); break;
+      case 'horn': for (const d of [0, 0.5]) for (const h of [98, 123.5, 147]) this.tone(h, h * 0.99, 0.55, d ? 0.9 : 0.32, 'sawtooth', d); break;
+      case 'hauler': this.swell(0.35, 1.5, 3.2, 130, 520, 90); this.swell(0.3, 1.6, 1.8, 42, 46, 30, 'sawtooth'); break;
+      case 'slam': this.tone(95, 34, 1.1, 0.55, 'sine'); this.swell(0.03, 0.9, 1.6, 300, 1100, 240); break;
+      case 'brake': this.swell(0.9, 1.6, 1.1, 500, 1700, 420); this.tone(150, 330, 0.12, 1.1, 'sawtooth'); break;
       case 'ui': this.tone(900, 860, 0.05, 0.05, 'square'); break;
       case 'in': this.tone(130, 520, 0.16, 0.35, 'sawtooth'); this.burst(2600, 4, 0.2, 0.2); this.tone(880, 880, 0.08, 0.3, 'triangle', 0.25); break;
       case 'out': this.tone(480, 130, 0.13, 0.3, 'sawtooth'); break;

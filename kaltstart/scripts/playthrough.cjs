@@ -57,7 +57,7 @@ const { chromium } = require('playwright'), path = require('path');
       return false;
     };
     f(3); tap(0); must(k.ui.screen === 'intro', 'Anfangsszene startet mit A');
-    for (let i = 0; i < 700 && k.ui.screen === 'intro'; i++) f();
+    for (let i = 0; i < 900 && k.ui.screen === 'intro'; i++) f();
     must(k.ui.screen === null && P().y === 1.05 && P().state === 'ground', 'Szene endet auf der Kiste'); f(360); must(k.intro.state === 'off' && P().grounded, 'Funk zu Ende, Gleiter gesperrt');
     k.ui.onNew(); f(25); tap(0); must(k.ui.screen === null && k.intro.radio?.who === undefined, 'Szene übersprungen');
     P().x = P().prevX = -17.5; P().y = P().prevY = 0;

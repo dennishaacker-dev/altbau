@@ -12,6 +12,8 @@ export class Fx {
   time = { value: 0 };
   /** Vom Wind zurückgelegter Weg der Flocken */
   gust = { value: 0 };
+  /** Fahrtwind in der Anfangsszene, in Metern */
+  flow = { value: 0 };
   group = new THREE.Group();
   /** Sog hinter der Figur: Spur aus Orten (xy) und Geschwindigkeit mal Stärke (zw) */
   readonly trail = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -99, 0, 0)) };
@@ -38,10 +40,10 @@ export class Fx {
     // Flocken schreiben Tiefe, damit sie vor der unscharfen Stadt scharf bleiben
     this.snow = new THREE.Points(g, new THREE.ShaderMaterial({
       transparent: true,
-      uniforms: { t: this.time, gu: this.gust, tr: this.trail, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
-      vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px,gu;uniform vec3 cam;uniform vec4 tr[16];varying float vA;varying vec3 vC;
+      uniforms: { t: this.time, gu: this.gust, fl: this.flow, tr: this.trail, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
+      vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px,gu,fl;uniform vec3 cam;uniform vec4 tr[16];varying float vA;varying vec3 vC;
         void main(){vec3 p=position;
-          p.x+=-t*(1.2+rnd.x*1.6)+sin(t*.9+rnd.y*40.)*.35+gu*(.7+rnd.y*.6);p.y-=t*(.9+rnd.z*1.1);
+          p.x+=-t*(1.2+rnd.x*1.6)+sin(t*.9+rnd.y*40.)*.35+gu*(.7+rnd.y*.6)+fl;p.y-=t*(.9+rnd.z*1.1);
           p.x=cam.x-15.+mod(p.x-cam.x,30.);p.y=cam.y-8.+mod(p.y-cam.y,16.);
           // Sog: in der Spur mitgerissen, daneben zurückströmend, dazu kleine Wirbel
           vec2 sw=vec2(0.);float zf=exp(-p.z*p.z*.2);
@@ -49,10 +51,10 @@ export class Fx {
             sw+=w*(v*(1.-.9*q)*.1+length(v)*.075*vec2(sin(rnd.x*40.+t*5.),cos(rnd.y*40.+t*6.)+.5));}
           p.xy+=sw;
           vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;
-          gl_PointSize=max(1.5,px*(rnd.x>.85?2.:1.)/32.*1.1/-m.z);
+          gl_PointSize=max(1.5,px*(rnd.x>.85?2.:1.)/32.*1.1/max(-m.z,7.));
           // in der überdachten Kammer schneit es nicht
           float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);inside=max(inside,step(100.,p.x)*step(p.x,280.));inside=max(inside,step(391.,p.x)*step(-5.3,p.z));inside=max(inside,step(363.,p.x)*step(p.y,7.8)*step(-5.,p.z));
-          vA=(.35+.5*rnd.y)*(1.-inside);
+          vA=(.35+.5*rnd.y)*(1.-inside)*smoothstep(1.,4.,-m.z);
           vC=mix(vec3(1.3,.72,.42),vec3(.6,.95,1.05),smoothstep(4.,18.,p.x));}`,
       fragmentShader: `varying float vA;varying vec3 vC;void main(){if(vA<.05)discard;gl_FragColor=vec4(vC,vA);}`,
     }));

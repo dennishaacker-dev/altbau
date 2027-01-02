@@ -13,7 +13,7 @@ import { IMPLANTS } from './sim/cyberware';
 import { DT, Game, type Save } from './sim/game';
 import { GUARDS, ROOMS } from './sim/level';
 import { idle, type GameEvent } from './sim/player';
-import { Intro, STAND, type Cue, type Radio } from './intro';
+import { Intro, PARK, STAND, type Cue, type Radio } from './intro';
 import { Ui } from './ui';
 import { initTouch, isTouch, viewHeight } from './touch'; // TOUCH
 
@@ -63,7 +63,7 @@ if (!chosen && isTouch()) rich = false; // TOUCH
 resize();
 
 const look = new THREE.Vector3(intro.shot.camX, intro.shot.camY, 0);
-let hold = 0, shake = 0, hit = 0, zoom = 1, time = 0, dark = 0;
+let hold = 0, shake = 0, hit = 0, zoom = 1, time = 0, dark = 0, bars = 0, blast = 0, slam = 0;
 const WHITE = new THREE.Color(0.8, 0.9, 1), DUST = new THREE.Color(0.5, 0.36, 0.28), BLOOD = new THREE.Color(0.55, 0.05, 0.04), CYAN = new THREE.Color(0.6, 4, 4.4), SPARK = new THREE.Color(6, 2.6, 0.6), PINK = new THREE.Color(4, 0.9, 2.4);
 
 function onEvent(e: GameEvent) {
@@ -112,7 +112,11 @@ function onCue(c: Cue | Radio) {
   const p = game.player;
   if (typeof c === 'object') { sound.radio(c.who === 'Juno', c.len, c === intro.last); return; }
   switch (c) {
-    case 'touch': sound.play('servo'); shake = 0.1; input.rumble(0.5, 0.3, 200); break;
+    case 'fly': sound.play('flyby'); break;
+    case 'horn': sound.play('horn'); break;
+    case 'under': sound.play('hauler'); input.rumble(0.7, 0.4, 900); break;
+    case 'brake': sound.play('brake'); break;
+    case 'touch': sound.play('servo'); sound.play('slam'); shake = 0.1; slam = 46; fx.emit(60, PARK.x, 0.05, 7, 0, 0.5, 9, WHITE, 0.9, 2); input.rumble(0.5, 0.3, 200); break;
     case 'out': sound.play('climb'); break;
     case 'down': sound.play('land'); fx.emit(12, STAND.x, STAND.y, 0.7, 0, 0.4, 2.2, WHITE, 0.45); input.rumble(0.1, 0.25, 70); break;
     case 'play': // Übergabe: ab hier läuft die normale Spiellogik
@@ -199,7 +203,17 @@ function draw(dt: number) {
   shake *= Math.exp(-7 * dt); hit *= Math.exp(-4 * dt);
   const sx = Math.sin(time * 71) * shake, sy = Math.cos(time * 83) * shake;
   cam.position.set(look.x + sx, look.y + 0.95 + sy, DIST * zoom * narrow); cam.lookAt(look.x + sx, look.y + sy, 0);
+  let wide = FOV;
+  if (scene) {
+    // Die Anfangsszene stellt die Kamera frei in den Raum
+    const { eye: e, aim: a } = scene, j = scene.shake + shake, n = (q: number) => Math.sin(time * 31 * q) * 0.5 + Math.sin(time * 57 * q + q) * 0.5;
+    cam.position.set(a.x + (e.x - a.x) * narrow + n(1) * j, a.y + (e.y - a.y) * narrow + n(1.13) * j, a.z + (e.z - a.z) * narrow + n(0.91) * j); cam.lookAt(a.x + n(1.3) * j, a.y + n(0.83) * j, a.z); wide = scene.fov;
+  }
+  if (cam.fov !== wide) { cam.fov = wide; cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld();
+  bars += ((intro.state === 'run' && scene ? 1 : 0) - bars) * (1 - Math.exp(-(scene ? 2.2 : 3.5) * dt)); post.u.bars.value = bars < 0.004 ? 0 : bars;
+  post.u.rush.value = scene?.rush ?? 0; if (scene?.rush) { v.set(cam.position.x - 90, cam.position.y - 6, cam.position.z).project(cam); post.u.hub.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5); }
+  post.focus.value = scene?.canyon && scene.free > 0.5 ? cam.position.distanceTo(v.set(scene.x, scene.y, scene.z)) : 0;
 
   for (const s of game.sparks.splice(0)) {
     if (s.k === 'muzzle') fx.emit(6, s.x, s.y, 0.05, s.dir * 5, 0, 2.5, SPARK, 0.12, 0);
@@ -238,13 +252,18 @@ function draw(dt: number) {
   world.update(game, intro, dt, time, look.x, look.y);
   world.pool.forFigures = true;
   hero.update(p, game.cyber, dt, time, renderer, rx, ry, false, scene && !scene.body ? 1e9 : rx);
-  if (scene && !scene.canyon && scene.y < 7.5 && scene.thrust > 0.4) fx.emit(1, scene.x + (Math.random() < 0.5 ? -4 : 3.6), 0.05, 1.5, (Math.random() - 0.5) * 9, 0.3, 2.5, WHITE, 0.6, 0);
+  if (scene && !scene.canyon && scene.y < 8.5 && scene.thrust > 0.4) {
+    // Abwind der Rotoren: je tiefer, desto mehr Schnee fliegt zur Seite
+    const low = Math.min(1, (8.5 - scene.y) / 4); blast += low * dt * 110;
+    for (; blast >= 1; blast--) { const d = Math.random() < 0.5 ? -1 : 1; fx.emit(1, scene.x + d * 3.8, 0.05, 2, d * (3 + Math.random() * 9), 0.6, 3.2, WHITE, 0.8, 1.5); }
+  }
   squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x, g.shield && !g.shieldUp && g.state !== 'hurt'); });
   world.pool.forFigures = false;
   shade.update(game.solids, (x, y) => world.snowy(x, y));
-  fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
+  fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(cam.fov * Math.PI / 360));
   post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
   if (ui.screen === null && intro.state !== 'run') sound.jets(game.time, p.x);
+  world.blow(PARK.x, scene && !scene.canyon ? Math.max(0, Math.min(1, (8.5 - scene.y) / 4)) * scene.thrust : 0, dt, slam); slam = 0;
   sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
   fog.update(game, time, look.x); for (const m of world.flatMist) m.visible = !rich;
   post.draw(dt, rich, SKY[game.room], fog.on(look.x));

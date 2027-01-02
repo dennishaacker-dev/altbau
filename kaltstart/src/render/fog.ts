@@ -24,7 +24,7 @@ interface Flash { dir: number; x: number; y: number; c: THREE.Color; age: number
 /** Sammelt, was im Nebel leuchtet und ihn bewegt: Lampen, Schüsse, Zielstrahlen, Dampfdüsen, Figuren */
 export class FogField {
   readonly u = {
-    t: { value: 0 }, dens: { value: 0 }, top: { value: 1 }, own: { value: new THREE.Color() }, warm: { value: new THREE.Color() }, back: { value: -5 }, gr: { value: Array.from({ length: GROUNDS }, () => new THREE.Vector3(1e5, 1e5, 0)) }, tr: { value: [] as THREE.Vector4[] },
+    t: { value: 0 }, dens: { value: 0 }, /** Gebäudestück einer Fahrt: dort ist es klar */ cut: { value: new THREE.Vector4() }, top: { value: 1 }, own: { value: new THREE.Color() }, warm: { value: new THREE.Color() }, back: { value: -5 }, gr: { value: Array.from({ length: GROUNDS }, () => new THREE.Vector3(1e5, 1e5, 0)) }, tr: { value: [] as THREE.Vector4[] },
     lp: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4()) }, lc: { value: Array.from({ length: LIGHTS }, () => new THREE.Color()) }, ln: { value: 0 },
     /** Düsen, über denen die Luft flirrt: x, Höhe, Hitze */
     hz: { value: Array.from({ length: STEAM.length }, () => new THREE.Vector3()) },
@@ -41,7 +41,8 @@ export class FogField {
     for (const b of g.bullets) if (!this.seen.has(b)) { this.seen.add(b); this.flashes.push({ dir: Math.sign(b.vx), x: b.x, y: b.y, c: new THREE.Color(b.mine ? 0xffb060 : 0xff6a3a), age: 0 }); }
     this.flashes = this.flashes.filter(f => (f.age += dt) < 0.16);
   }
-  update(g: Game, t: number, camX: number) {
+  update(g: Game, t: number, camX: number, solid: { x: number; y: number; wide: number; high: number } | null = null) {
+    const q = solid; if (q) this.u.cut.value.set(q.x - q.wide, q.x + q.wide, q.y, q.y + q.high); else this.u.cut.value.set(0, 0, 0, 0);
     const r = ROOM[g.room], u = this.u; u.t.value = t;
     u.dens.value = r.k; u.top.value = r.h; u.own.value.setHex(r.c); u.warm.value.setHex(r.warm ?? r.c); u.back.value = r.z;
     u.gr.value.forEach((v, i) => { const q = (r.g ?? FLAT)[i]; if (q) v.set(...q); else v.set(1e5, 1e5, 0); });
@@ -76,7 +77,7 @@ export class FogPass extends Pass {
     const r = rng(404), noise = new THREE.DataTexture(Uint8Array.from({ length: 4096 }, () => r() * 255), 64, 64, THREE.RedFormat);
     noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = noise.minFilter = THREE.LinearFilter; noise.needsUpdate = true;
     const mk = (uniforms: Record<string, THREE.IUniform>, f: string) => new THREE.ShaderMaterial({ uniforms: { ...from.shared, ...uniforms }, vertexShader: VERT, fragmentShader: DEPTH + f, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-    this.march = mk({ ...field.u, eye: this.eye, ns: { value: noise } }, /* glsl */`uniform float t,dens,top;uniform int ln;uniform float back;uniform vec3 own,warm,eye,gr[${GROUNDS}],lc[${LIGHTS}];uniform vec4 lp[${LIGHTS}],pf[${PUFFS}],tr[16];uniform sampler2D ns;
+    this.march = mk({ ...field.u, eye: this.eye, ns: { value: noise } }, /* glsl */`uniform float t,dens,top;uniform vec4 cut;uniform int ln;uniform float back;uniform vec3 own,warm,eye,gr[${GROUNDS}],lc[${LIGHTS}];uniform vec4 lp[${LIGHTS}],pf[${PUFFS}],tr[16];uniform sampler2D ns;
       float h(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(ns,(i+f+.5)/64.).r;}
       float m0(vec2 p){vec3 d=pos(p)-eye;return eye.x-d.x*eye.z/d.z;}
@@ -99,6 +100,7 @@ export class FogPass extends Pass {
           for(int e=0;e<${PUFFS};e++){if(pf[e].w==0.)continue;vec2 d=(p.xy-pf[e].xy)/pf[e].z;float w=exp(-dot(d,d)-p.z*p.z*.25)*pf[e].w;k+=w>0.?w*(.35+f*.65):k*w;}
           k*=(1.+.7*smoothstep(.02,.2,gap)*smoothstep(.55,.25,gap))*(1.-.85*gap*smoothstep(2.6,.6,abs(p.z)));
           // vor der Figur dünner, damit Beine und Boden lesbar bleiben
+          if(p.x>cut.x&&p.x<cut.y&&p.y>cut.z&&p.y<cut.w)k=0.;
           k*=dens*mix(1.,.45,smoothstep(-.2,.5,p.z));
           vec3 c=air;
           for(int e=0;e<ln;e++){vec3 d=lp[e].xyz-p;float r=dot(d,d)*lp[e].w*lp[e].w;if(r<1.)c+=lc[e]*(1.-r)*(1.-r)*.05/(.35+dot(d,d));}

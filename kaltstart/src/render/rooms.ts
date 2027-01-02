@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RIDES, SHAFT } from '../sim/ride';
+import { ladder, liftStop } from './shaft';
 import { H, K, STEAM, steamAge, steamAt } from '../sim/level';
 import type { Game } from '../sim/game';
 import { PPM } from './pix';
@@ -6,6 +8,8 @@ import { Batch, quad, type World } from './world';
 
 /** Umschlaghalle und Kühltunnel. Noch Rohbau: feste Formen und Licht, wenig Verzierung. */
 const HOT = new THREE.Color(2.2, 1.25, 0.65);
+
+const HATCH_LADDER = RIDES.hatchDown.from.x + SHAFT.ladder, LADDERS = [RIDES.shaftUp.from.x + SHAFT.ladder, RIDES.hatchUp.from.x + SHAFT.ladder];
 
 export class Rooms {
   private hatch: THREE.Mesh; private grate: THREE.Mesh;
@@ -62,18 +66,16 @@ export class Rooms {
     // gestapelte Fracht im Hintergrund
     for (const [x, y, q] of [[127.5, 0, m.cont], [133, 0, m.contCold], [133.5, 2.6, m.cont], [141.5, 0, m.contCold], [147, 0, m.cont], [147.6, 2.6, m.contCold]] as const) b.box(x, y, -7.6, x + 4.9, y + 2.55, -5.2, q, m.corrCold, true);
     // Aufzug, Dachtür, Schleuse zum Kontrollturm
-    b.box(H.lift - 1.25, 0, -4.8, H.lift + 1.25, 2.9, -2.4, m.lift, undefined, true); for (const x of [-0.9, 0.9]) b.tube([[H.lift + x, 2.9, -3.6], [H.lift + x, 13.5, -3.6]], 0.07, m.pipe);
-    b.box(H.roof - 0.9, d.y, -3, H.roof + 0.9, d.y + 2.7, -2.4, m.panelWarm); b.box(H.roof - 0.56, d.y, -2.4, H.roof + 0.56, d.y + 2.25, -2.35, m.door, undefined, true); b.box(H.roof - 0.2, d.y + 2.4, -2.4, H.roof + 0.2, d.y + 2.5, -2.25, m.lampO);
-    b.box(H.gate, 3, -4.5, r, 5, 2, m.panel); b.box(H.gate, 0, -4.5, r, 3, -3.2, m.panelWarm); b.box(H.gate + 2.6, 0, -3.2, H.gate + 2.9, 3, -1.9, m.post);
+    liftStop(w, b, H.lift, 0); liftStop(w, b, H.roof, d.y, 8); liftStop(w, b, H.cage, 0, 14, false); ladder(w, b, HATCH_LADDER, -0.95, 0.35);
+    for (const [x0, x1] of [[H.gate, H.cage - 1.5], [H.cage + 1.5, r]]) { b.box(x0, 3, -4.9, x1, 5, 2, m.panel); b.box(x0, 0, -4.9, x1, 3, -3.2, m.panelWarm); } b.box(H.cage - 1.5, 0, -5.2, H.cage + 1.5, 5, -4.9, m.panel);
     w.station(b, H.dock);
     b.box(H.dock - 2.6, 0, -5, H.dock + 2.6, 4, -4.5, m.panel);
-    for (const [x, t] of [[121.5, 0.4], [134.6, 0.25], [146, 0.3], [158, 0.4]]) b.box(x, -4, 5, x + t, 26, 5.3, m.dark);
+    for (const [x, t] of [[121.5, 0.4], [134.6, 0.25], [146, 0.3], [161.6, 0.4]]) b.box(x, -4, 5, x + t, 26, 5.3, m.dark);
     b.box(l - 6, -4, 2.1, h.x0, -1.5, 3.1, m.dark); b.box(h.x1, -4, 2.1, r + 8, -1.5, 3.1, m.dark);
 
     const P = (x: number, y: number, z: number, color: number, k2: number, dist: number, seed = 0) => w.pool.defs.push({ x, y, z, color, k: k2, dist, seed });
     for (const [x, y, k2, sd] of [[126, 4.2, 60, 0], [139, 4.3, 60, 0], [150, 2.95, 40, 4], [140.5, 12.6, 60, 0], [127.5, 17, 60, 6]]) w.lamp(x, y, -1.4, 0xa6ecff, k2, sd);
-    P(H.gate + 2.5, 2.6, -1, 0x49ffb4, 16, 7); P(H.lift, 2.6, -0.8, 0x49ffb4, 14, 7); P(H.roof, d.y + 2.3, -1.4, 0xff9a40, 14, 7); P(149.5, 7.4, 0, 0xff8a40, 26, 10); P(135.5, 1.2, -1.8, 0xff3a20, 12, 6); P(155, 9, -4, 0xff7a3a, 30, 14); P(130, 8, -4, 0x6fd0e8, 26, 14);
-    w.fx.halo(H.roof, d.y + 2.5, -1.8, 2, 0xff9a40, 0.5);
+    P(H.gate + 2.5, 2.6, -1, 0x49ffb4, 16, 7); P(H.lift, 2.6, -0.8, 0x49ffb4, 14, 7); P(H.roof, d.y + 2.3, -1.4, 0x49ffb4, 14, 7); P(149.5, 7.4, 0, 0xff8a40, 26, 10); P(135.5, 1.2, -1.8, 0xff3a20, 12, 6); P(155, 9, -4, 0xff7a3a, 30, 14); P(130, 8, -4, 0x6fd0e8, 26, 14);
     for (const x of [123, 133, 143, 153]) { w.fx.beam([x, 15.6], [x + 3.4, 15.6], [x + 4, 0], [x + 9.5, 0], -5, 0x86c8dc, 0.3); w.fx.beam([x + 2, 8], [x + 4.4, 8], [x + 3.6, 0], [x + 8, 0], -4.9, 0x86c8dc, 0.2); }
     w.flatMist.push(w.fx.mist(140, 1.2, -4.9, 42, 5, 0x3c6a72, 0x3c6a72, 0.45, 0.06)); w.flatMist.push(w.fx.mist(140, 0.5, 1.4, 42, 3, 0x35626a, 0x35626a, 0.22, 0.1, 0.3)); w.fx.mist(140, 11, -7.9, 42, 12, 0x3c6a72, 0x4a7a82, 0.3, 0.04, 0.12);
   }
@@ -98,7 +100,7 @@ export class Rooms {
     for (const s of STEAM) { b.box(s.x - 0.45, 0, -0.7, s.x + 0.45, 0.05, 0.9, m.hazard); b.box(s.x - 0.2, 0.05, -0.3, s.x + 0.2, 0.09, 0.5, m.dark); b.tube([[s.x, 0.05, -4.2], [s.x, 0.05, -0.3]], 0.07, m.pipeRust, 6); }
     // Sockel mit den Beinservos, Station
     b.box(K.servos.x - 0.6, 0, -1.9, K.servos.x + 0.6, 0.8, -0.9, m.machine, m.dark, true);
-    w.station(b, K.dock);
+    w.station(b, K.dock); ladder(w, b, LADDERS[0], u.b.y, 14); ladder(w, b, LADDERS[1], d.c.y, 14);
     b.box(l - 10, -4, 2.1, r + 10, -1.5, 3.1, m.dark);
     for (const [x, q] of [[215.3, 0.3], [233.2, 0.25], [247.2, 0.3]]) b.box(x, -4, 5, x + q, 16, 5.3, m.dark);
 

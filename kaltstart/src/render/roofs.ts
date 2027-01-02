@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { liftStop } from './shaft';
 import { D, GATES } from '../sim/level';
 import type { Game } from '../sim/game';
 import { PPM, rng } from './pix';
@@ -33,7 +34,7 @@ export class Roofs {
     // Treppenhaus
     b.box(D.left - 8, -20, -6, D.left - 0.05, 26, -2.8, H.brickRed); near.house('mietshaus', D.left - 8, D.left, 26, 2.1, 77, 0.45, false, -20);
     near.vsign(b, H.vHotel, D.left + 0.3, 5.4, -3.4, 1.15, true);
-    b.box(D.door - 1.5, 0, -6, D.door + 1.5, 3.2, -2.2, m.panelWarm); b.box(D.door - 0.56, 0, -2.2, D.door + 0.56, 2.25, -2.15, m.door, undefined, true); b.box(D.door - 0.2, 2.45, -2.2, D.door + 0.2, 2.55, -2.05, m.lampO); w.snowCap(b, D.door - 1.5, D.door + 1.5, 3.2, -5.5, -2.2);
+    b.box(D.door - 1.6, 0, -6, D.door + 1.6, 3.2, -4.9, m.panelWarm); for (const q of [-1.6, 1.5]) b.box(D.door + q, 0, -4.9, D.door + q + 0.1, 3.2, -2.3, m.panelWarm); b.box(D.door - 1.6, 3, -4.9, D.door + 1.6, 3.2, -2.3, m.panelWarm); liftStop(w, b, D.door, 0, 0, false); w.snowCap(b, D.door - 1.6, D.door + 1.6, 3.2, -5.5, -2.3);
     // Lüfter als Deckung
     for (const v of [D.vent, D.vent2]) { b.box(v.x0, v.y, -1, v.x1, v.y + v.h, 0.75, m.ac, m.dark, true); w.snowCap(b, v.x0, v.x1, v.y + v.h, -1, 0.2); }
     // Werbetafel mit Laufsteg
@@ -58,7 +59,7 @@ export class Roofs {
     }
 
     const P = (x: number, y: number, z: number, color: number, k: number, dist: number, seed = 0) => { w.pool.defs.push({ x, y, z, color, k, dist, seed }); w.fx.halo(x, y, z - 0.2, 2.6, color, 0.4); };
-    P(D.door, 2.4, -1.2, 0xff9a40, 18, 8); P(331, 7.9, -1.6, 0xff3a20, 46, 12); P(317.2, 3.4, -2.5, 0xffb060, 16, 8); P(348.4, 7, -3, 0xff8a40, 18, 9);
+    P(D.door, 2.4, -1.2, 0x49ffb4, 14, 8); P(331, 7.9, -1.6, 0xff3a20, 46, 12); P(317.2, 3.4, -2.5, 0xffb060, 16, 8); P(348.4, 7, -3, 0xff8a40, 18, 9);
     for (const [x, y, sd] of [[320.5, 4.2, 0], [342.2, 8.15, 5], [359, 7.55, 0]]) w.lamp(x, y, -1.4, 0xa6ecff, 46, sd);
     w.fx.mist(341, -3.5, -4, 90, 7, 0xd06a34, 0xc8602e, 0.5, 0.07); w.fx.mist(341, 1, -7, 90, 8, 0x8a4a34, 0x7a4636, 0.35, 0.1, 0.16); w.flatMist.push(w.fx.mist(332, 0.6, 1.4, 62, 3, 0x35626a, 0x4a6a72, 0.18, 0.25, 0.3));
   }
@@ -75,7 +76,7 @@ export class Roofs {
     const s = D.skin.x; b.box(s - 0.7, y, -2.4, s + 0.7, y + 0.5, -0.9, m.machine, m.dark, true); b.box(s - 0.8, y + 2.5, -2.5, s + 0.8, y + 2.7, -0.9, m.beam);
     for (const q of [-0.75, 0.68]) b.box(s + q, y + 0.5, -1.1, s + q + 0.07, y + 2.5, -1, new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 0.8, 2) }));
     w.station(b, D.dock, y);
-    b.box(D.chute - 0.9, y, -3, D.chute + 0.9, y + 2.6, -2, m.panelWarm); b.box(D.chute - 0.6, y + 0.5, -2, D.chute + 0.6, y + 2.1, -1.95, m.shutter, undefined, true); b.box(D.chute - 0.9, y + 2.2, -2, D.chute + 0.9, y + 2.4, -1.9, m.hazard);
+    for (const q of [-0.9, 0.6]) b.box(D.chute + q, y, -3.4, D.chute + q + 0.3, y + 2.6, -2, m.panelWarm); b.box(D.chute - 0.6, y + 2.1, -3.4, D.chute + 0.6, y + 2.6, -2, m.panelWarm); b.box(D.chute - 0.9, y, -3.5, D.chute + 0.9, y + 2.6, -3.4, m.dark); b.box(D.chute - 0.9, y + 2.2, -2, D.chute + 0.9, y + 2.4, -1.9, m.hazard);
     const P = (x: number, color: number, k: number) => w.pool.defs.push({ x, y: y + 2.5, z: -0.8, color, k, dist: 8 });
     P(s, 0xff70c0, 16); P(371, 0xa6ecff, 18); P(377.5, 0xff9a40, 18); P(D.chute, 0x49ffb4, 12);
     w.fx.halo(s, y + 1.5, -1.2, 3.4, 0xff70c0, 0.5);

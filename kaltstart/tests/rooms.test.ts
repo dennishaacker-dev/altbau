@@ -33,9 +33,9 @@ const use: Ctl = (_g, i, n) => { i.usePressed = n % 60 === 5; };
 describe('Umschlaghalle', () => {
   it('Aufzug verbindet Wachzone und Halle in beide Richtungen', () => {
     const g = make(L.exit);
-    expect(play(g, 3, use, g => g.room === 'halle')).toBe(true);
+    expect(play(g, 8, use, g => g.room === 'halle' && !g.ride)).toBe(true);
     expect(g.player.x).toBeCloseTo(H.lift); expect(g.visited.has('halle')).toBe(true);
-    expect(play(g, 3, use, g => g.room === 'hof')).toBe(true);
+    expect(play(g, 8, use, g => g.room === 'hof' && !g.ride)).toBe(true);
     expect(g.checkpoint.x).toBeCloseTo(L.exit);
   });
   it('bis zum Steg geht es ohne Implantat', () => {
@@ -68,7 +68,7 @@ describe('Kühltunnel', () => {
     expect(climb([], 248.4, K.down.b.y, 249.1, 1, K.down.c.y)).toBe(true);
     const g = make(K.right - 0.7, K.down.c.y); g.open.add('hatch'); g.solids.find(s => s.id === 'hatch')!.off = true;
     expect(play(g, 4, use, g => g.room === 'halle' && on(g, 0))).toBe(true);
-    expect(g.player.x).toBeLessThan(H.hatch.x0);
+    expect(g.player.x).toBeGreaterThan(H.hatch.x1);
   });
   it('linker Schacht: nur mit Beinservos', () => {
     expect(climb([], 203.4, 0, 206, -1, K.up.a.y)).toBe(false);
@@ -119,8 +119,8 @@ const CALM = 2.4, GUST = 6.4;
 describe('Dächer', () => {
   const [a, b, c, d, e] = D.blocks;
   it('Dachtür verbindet Halle und Dächer', () => {
-    const g = make(H.roof, H.ledge.y); expect(play(g, 3, use, g => g.room === 'dach')).toBe(true);
-    expect(play(g, 3, use, g => g.room === 'halle')).toBe(true); expect(on(g, H.ledge.y)).toBe(true);
+    const g = make(H.roof, H.ledge.y); expect(play(g, 8, use, g => g.room === 'dach' && !g.ride)).toBe(true);
+    expect(play(g, 8, use, g => g.room === 'halle' && !g.ride)).toBe(true); expect(on(g, H.ledge.y)).toBe(true);
   });
   it('erste Lücke geht ohne Servos, die großen nur mit', () => {
     expect(over([], a[1], a[2], b[0], b[2], CALM)).toBe(true);
@@ -163,11 +163,11 @@ describe('Tarnhaut', () => {
     play(g, 1.2, (g, i) => { i.x = g.player.x > D.dock ? -1 : 0; }); const hp = g.player.hp; play(g, 10, () => {}); expect(g.player.hp).toBeGreaterThanOrEqual(hp);
   });
   it('getarnt kommt man in den Turm und auch wieder heraus', () => {
-    const g = make(H.gate - 3.5, 0, ['skin']); expect(play(g, 5, (g, i, n) => { on1(g, i, n); i.x = 1; }, g => g.room === 'turm')).toBe(true); expect(g.done).toBe(false);
-    expect(play(g, 3, use, g => g.room === 'halle')).toBe(true); expect(g.player.x).toBeLessThan(H.gate - 2);
+    const g = make(H.gate - 3.5, 0, ['skin']); expect(play(g, 12, (g, i, n) => { on1(g, i, n); i.x = 1; }, g => g.room === 'turm' && !g.ride)).toBe(true); expect(g.done).toBe(false);
+    expect(play(g, 8, use, g => g.room === 'halle' && !g.ride)).toBe(true); expect(g.player.x).toBeLessThan(H.gate - 2);
   });
   it('Materialschacht führt vom Hochhaus zurück in die Halle', () => {
-    const g = make(D.chute, 4.4); expect(play(g, 3, use, g => g.room === 'halle')).toBe(true);
+    const g = make(D.chute, 4.4); expect(play(g, 8, use, g => g.room === 'halle' && !g.ride)).toBe(true);
     expect(play(g, 3, () => {}, g => on(g, H.hang.y))).toBe(true); expect(g.checkpoint.y).toBe(H.hang.y);
   });
   it('mit Kraftarm und Beinservos ist kein Platz mehr', () => {

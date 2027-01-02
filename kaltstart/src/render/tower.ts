@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { liftStop } from './shaft';
 import { C } from '../sim/level';
 import type { Game } from '../sim/game';
 import { PPM } from './pix';
@@ -29,7 +30,7 @@ export class Tower {
     // Sockel der Leitstelle, vorn aufgeschnitten
     b.box(top.x0, -5, -7, r, top.y, 2.1, m.corrCold); b.box(top.x0, top.y - 0.35, -7, r, top.y, 2.14, m.beam, m.floorTop);
     for (let y = 1.4; y < 11; y += 2.4) for (let x = top.x0 + 2; x < r - 2; x += 3.2) b.box(x, y, 2.1, x + 1.5, y + 0.5, 2.16, m.dark);
-    for (const [x, q] of [[403.4, 0.3], [420.4, 0.25], [433.2, 0.3], [447, 0.25]]) b.box(x, -4, 5, x + q, 26, 5.3, m.dark);
+    for (const [x, q] of [[406.6, 0.3], [420.4, 0.25], [433.2, 0.3], [447, 0.25]]) b.box(x, -4, 5, x + q, 26, 5.3, m.dark);
     b.box(l - 10, -4, 2.1, r + 10, -1.5, 3.1, m.dark);
   }
 
@@ -39,7 +40,7 @@ export class Tower {
     b.box(l, 0, -7, v.x1, C.ceil, -6.4, m.panel);
     const strip = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.42, 0.66, 0.74) });
     for (let x = l + 1; x < v.x0; x += 3.1) { b.box(x, 0, -6.4, x + 0.5, C.ceil, -5.6, m.post); b.box(x + 0.21, 3.6, -5.6, x + 0.28, 12, -5.55, strip); }
-    b.box(C.door - 1.1, 0, -5.6, C.door + 1.1, 3, -2.4, m.lift, undefined, true);
+    b.box(C.door - 1.5, 0, -5.6, C.door + 1.5, 3.1, -4.9, m.panel); liftStop(w, b, C.door, 0);
     b.box(s.x0, s.y - 0.4, -4, s.x1, s.y, 0.95, m.beam, m.floorTop); b.box(s.x0, s.y - 0.12, 0.95, s.x1, s.y, 1, m.hazard);
     for (const x of [s.x0 + 0.3, s.x1 - 0.3]) b.tube([[x, s.y, -3], [x, C.ceil, -3]], 0.05, m.dark, 4);
     for (let x = s.x0; x + 1.5 < s.x1; x += 1.6) b.add(quad(x, s.y, 1.6, 36 / PPM, -3.6), m.rail);

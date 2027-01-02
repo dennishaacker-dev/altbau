@@ -1,6 +1,7 @@
 import { Cyberware, IMPLANTS, type ImplantId } from './cyberware';
 import { Guard, type GuardWorld } from './guard';
-import { C, D, DOCKS, GATES, GUARDS, H, K, L, ROOMS, STEAM, WAYS, makeSolids, roomAt, steamAt, windAt, type Arrival, type RoomId } from './level';
+import { C, D, DOCKS, GATES, GUARDS, H, K, L, ROOMS, STEAM, WAYS, makeSolids, roomAt, steamAt, windAt, type Arrival, type RoomId, type WayId } from './level';
+import { Ride } from './ride';
 import { MOVES, Player, T, type GameEvent, type Intent } from './player';
 
 export type Find = 'shard' | 'chip' | 'cell' | 'servos' | 'shard2' | 'shard3' | 'shard4' | 'skin';
@@ -15,7 +16,8 @@ export interface Bullet { x: number; y: number; vx: number; vy: number; mine: bo
 /** Einmalige Effekte mit Ort, die die Darstellung abholt */
 export interface Spark { k: 'muzzle' | 'wall' | 'flesh' | 'clank' | 'break'; x: number; y: number; dir: number }
 
-export const DT = 1 / 120;
+import { DT } from './actor';
+export { DT };
 
 /** Komplette Spiellogik ohne Grafik, damit sie sich in Node testen lässt. */
 export class Game implements GuardWorld {
@@ -43,8 +45,10 @@ export class Game implements GuardWorld {
   shut = GATES.map(() => 0);
   /** Windstärke 0 bis 1 */
   wind = 0;
-  /** Laufender Raumwechsel */
-  private way: Arrival | null = null;
+  /** Laufende Fahrt in einen anderen Raum */
+  ride: Ride | null = null;
+  /** Sprung der Umgebung mitten in der Fahrt, für Kamera und Bild */
+  jump: { x: number; y: number } | null = null;
   /** 1 = schwarzes Bild nach Sturz */
   fade = 0;
   docked = false;
@@ -76,14 +80,49 @@ export class Game implements GuardWorld {
     const id = { door: 'shutter', hatch: 'hatch', grate: 'grate', vault: 'vault', locker: '' }[o], s = this.solids.find(s => s.id === id);
     if (s) s.off = true;
   }
-  private go(w: Arrival) { if (!this.way) this.way = w; }
-  private arrive(w: Arrival) {
+  private go(id: WayId) {
+    if (this.ride) return;
+    const p = this.player, r = this.ride = new Ride(id, p.x, p.y, p.z, p.vy);
+    p.riding = true; p.cloaked = false; p.drawnT = 0; p.low = p.sneak = false;
+    if (r.kind !== 'drop' || r.def.door) { p.vx = p.vy = 0; p.set('ride'); p.events.push(r.kind === 'climb' ? 'climb' : 'liftdoor'); } else p.events.push('plunge');
+  }
+  /** Ein Schritt der Fahrt. Solange der alte Raum zu sehen ist, läuft dort alles weiter */
+  private travel(i: Intent) {
+    const p = this.player, r = this.ride!, x = p.x, y = p.y, z = p.z, d = r.door, k = r.part;
+    if (r.t > 0.5 && (i.jumpPressed || i.usePressed)) r.fast = true;
+    r.step();
+    const ex = r.jumped ? r.dx : 0, ey = r.jumped ? r.dy : 0;
+    if (r.jumped) { this.leave(WAYS[r.id]); this.jump = { x: r.dx, y: r.dy }; }
+    p.prevX = x + ex; p.prevY = y + ey; p.x = r.x; p.y = r.y; p.z = r.z; p.t += DT;
+    const vx = (p.x - p.prevX) / DT, step = Math.hypot(p.x - p.prevX, p.z - z), was = p.travel;
+    p.deep = Math.abs(p.z - z) > Math.abs(p.x - p.prevX) * 0.6 ? Math.sign(z - p.z) : 0;
+    if (p.ride !== r.pose && r.pose === 'fall') { p.set('air'); p.events.push('plunge'); }
+    p.ride = r.pose;
+    if (r.pose === 'walk') {
+      p.travel += step; p.vx = Math.sign(vx) * step / DT; if (Math.abs(vx) > 0.4) p.face = vx > 0 ? 1 : -1;
+      if (Math.floor(was / 1.5) !== Math.floor(p.travel / 1.5)) p.events.push('step');
+    } else p.vx = 0;
+    if (r.pose === 'ladder') { p.face = 1; p.travel += Math.abs(p.y - p.prevY); if (Math.floor(was / 0.7) !== Math.floor(p.travel / 0.7)) p.events.push('rung'); }
+    p.vy = r.pose === 'fall' ? r.speed : 0;
+    if (r.kind === 'lift') {
+      if (k === 0 && r.part > 0) p.events.push('liftgo'); else if (k < 1 && r.part >= 1) p.events.push('liftstop', 'liftdoor');
+      if (d >= 1 && r.door < 1 && r.part === 0) p.events.push('liftdoor');
+      if (r.part > 0 && Math.floor((y - r.mass.y) / 4) !== Math.floor((y + p.y - p.prevY - r.mass.y) / 4) && !r.jumped) p.events.push('storey');
+    }
+    this.prompt = null; this.wind = 0; this.combat();
+    if (r.done) { this.ride = null; this.arrive(WAYS[r.id], r.id); }
+  }
+  /** Der alte Raum ist außer Sicht: dort beruhigt sich alles, und ab jetzt gilt der neue Kontrollpunkt */
+  private leave(w: Arrival) {
     const p = this.player;
     for (const g of this.here) if (g.alive) g.reset();
     this.bullets = [];
     // Kontrollpunkt auf festem Boden: bei Schächten neben der Kante bzw. unten am Grund
     this.checkpoint = w.how === 'climb' ? { x: w.x + w.face * 0.6, y: w.y } : w.how === 'fall' ? { x: w.x, y: w.land ?? 0 } : { x: w.x, y: w.y };
-    p.safe = { ...this.checkpoint };
+    p.safe = { ...this.checkpoint }; p.events.push('save');
+  }
+  private arrive(w: Arrival, id: WayId) {
+    const p = this.player; p.riding = false; p.z = 0; if (id === 'hatchUp') this.unlock('hatch');
     if (w.how === 'climb') p.climbOut(w.x, w.y, w.face); else if (w.how === 'fall') p.fallIn(w.x, w.y, w.face); else { p.respawn(); p.face = w.face; }
     const r = this.room;
     if (!this.visited.has(r)) { this.visited.add(r); if (ROOMS[r].hint) this.say(ROOMS[r].hint, 8); }
@@ -104,14 +143,7 @@ export class Game implements GuardWorld {
       if (this.fade >= 1) { p.respawn(); p.events.push('respawn'); }
       return p.events;
     }
-    if (this.way) {
-      // Im Fallen läuft die Bewegung weiter, sonst friert die Figur kurz ein
-      if (this.way.how === 'fall') p.step(DT, { ...i, x: 0, shootPressed: false, meleePressed: false }); else { p.prevX = p.x; p.prevY = p.y; }
-      this.prompt = null;
-      this.fade = Math.min(1, this.fade + DT * 5);
-      if (this.fade >= 1) { const w = this.way; this.way = null; this.arrive(w); }
-      return p.events;
-    }
+    if (this.ride) { this.travel(i); return p.events; }
     this.fade = Math.max(0, this.fade - DT * 2.2);
 
     p.taken = this.guards.filter(g => g.alive && g.state === 'cover' && g.spot).map(g => g.spot!.x);
@@ -126,7 +158,7 @@ export class Game implements GuardWorld {
     if (gust > 0 && this.wind === 0) p.events.push('gust');
     this.wind = gust; p.wind = gust > 0.3 ? -3 * gust : 0;
     p.step(DT, i);
-    if (p.y < -5.5 && p.state !== 'dead') { if (p.x < 100) this.go(WAYS.shaftDown); else if (p.x < 180) this.go(WAYS.hatchDown); else p.set('gone'); }
+    if (p.state !== 'dead' && p.y < -2.6) { if (p.x < 100) this.go('shaftDown'); else if (p.x < 180) this.go('hatchDown'); else if (p.y < -5.5) p.set('gone'); }
     this.steam(); this.gates();
     this.combat();
     if (p.state === 'dead') {
@@ -141,7 +173,7 @@ export class Game implements GuardWorld {
     }
 
     if (p.x > D.half.x && this.checkpoint.x < D.half.x && p.x < D.house && p.y > 5 && p.grounded) { this.checkpoint = { ...D.half }; p.events.push('checkpoint', 'save'); }
-    if (p.x > H.gate + 2.2 && this.room === 'halle' && p.grounded) this.go(WAYS.toTower);
+    if (p.x > H.gate + 2.2 && this.room === 'halle' && p.grounded) this.go('toTower');
     if (this.room === 'turm' && p.x > C.s3.x0 && p.y > C.s3.y - 0.1 && p.grounded && this.checkpoint.y < C.half.y) { this.checkpoint = { ...C.half }; p.events.push('checkpoint', 'save'); }
 
     if (p.state === 'force') {
@@ -364,15 +396,15 @@ export class Game implements GuardWorld {
     } else if (gate && !p.cloaked && p.x < gate.x - 2) {
       const ok = this.cyber.has('skin');
       this.prompt = { text: ok ? 'Tarnhaut einschalten' : this.cyber.owned.has('skin') ? 'Lichtschranken: Tarnhaut einbauen' : 'Lichtschranken: Tarnhaut nötig', ok, x: gate.x - 2, y: gate.y + 2.9, btn: 'cloak' };
-    } else if (way(L.exit, 0, 0.9, 'Aufzug nach oben', 2.9, () => this.go(WAYS.toHalle))
-      || way(H.lift, 0, 0.9, 'Aufzug zur Wachzone', 2.9, () => this.go(WAYS.toZone))
-      || way(K.right - 0.7, K.down.c.y, 0.9, 'In die Halle klettern', 2.3, () => this.go(WAYS.hatchUp))
-      || way(K.up.x1 - 0.5, K.up.b.y, 0.9, this.open.has('grate') ? 'In den Hof klettern' : 'Gitter aufstoßen', 2.3, () => { this.unlock('grate'); this.go(WAYS.shaftUp); })
-      || way(H.roof, H.ledge.y, 0.9, 'Auf die Dächer', 2.9, () => this.go(WAYS.toRoof))
-      || way(D.door, 0, 0.9, 'Zurück in die Halle', 2.9, () => this.go(WAYS.offRoof))
-      || way(C.door, 0, 0.9, 'Zurück in die Halle', 2.9, () => this.go(WAYS.offTower))
+    } else if (way(L.exit, 0, 0.9, 'Aufzug nach oben', 2.9, () => this.go('toHalle'))
+      || way(H.lift, 0, 0.9, 'Aufzug zur Wachzone', 2.9, () => this.go('toZone'))
+      || way(K.right - 0.7, K.down.c.y, 0.9, 'In die Halle klettern', 2.3, () => this.go('hatchUp'))
+      || way(K.up.x1 - 0.5, K.up.b.y, 0.9, this.open.has('grate') ? 'In den Hof klettern' : 'Gitter aufstoßen', 2.3, () => { this.unlock('grate'); this.go('shaftUp'); })
+      || way(H.roof, H.ledge.y, 0.9, 'Auf die Dächer', 2.9, () => this.go('toRoof'))
+      || way(D.door, 0, 0.9, 'Zurück in die Halle', 2.9, () => this.go('offRoof'))
+      || way(C.door, 0, 0.9, 'Zurück in die Halle', 2.9, () => this.go('offTower'))
       || way(C.goal.x, C.goal.y, 1, 'Mit dem Paket ans Pult', 2.5, () => { this.done = true; p.events.push('exit'); })
-      || way(D.chute, 4.4, 0.9, 'Materialschacht hinunter', 2.7, () => this.go(WAYS.chute))) {
+      || way(D.chute, 4.4, 0.9, 'Materialschacht hinunter', 2.7, () => this.go('chute'))) {
       // erledigt
     }
   }

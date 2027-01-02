@@ -83,6 +83,19 @@ export class Sound {
       if (kick && near > 0.02) { this.tone(105, 34, 0.75 * near, 0.3); this.burst(900, 0.7, 0.55 * near, 0.16, 'lowpass', 160); }
     });
   }
+  private winch?: GainNode;
+  /** Aufzugmotor: läuft hoch, brummt die Fahrt durch und läuft beim Halt aus. Zur Sicherheit endet er nach 8 s von selbst */
+  private motor(on: boolean) {
+    const c = this.c; if (!c) return; const t = c.currentTime;
+    if (this.winch) { this.winch.gain.cancelScheduledValues(t); this.winch.gain.setTargetAtTime(0, t, 0.12); this.winch = undefined; }
+    if (!on) return;
+    const g = this.winch = c.createGain(), f = c.createBiquadFilter(), n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain(), end = t + 8;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.8, t + 0.8); g.gain.setValueAtTime(0.8, end - 0.5); g.gain.linearRampToValueAtTime(0, end);
+    f.type = 'lowpass'; f.frequency.value = 420; f.connect(g);
+    for (const [hz, v] of [[52, 0.22], [78.6, 0.14], [157, 0.05]]) { const o = c.createOscillator(), q = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.55, t); o.frequency.exponentialRampToValueAtTime(hz, t + 0.9); q.gain.value = v; o.connect(q).connect(f); o.start(t); o.stop(end); }
+    n.buffer = this.noise; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 520; nf.Q.value = 0.8; ng.gain.value = 0.5; n.connect(nf).connect(ng).connect(g); n.start(t); n.stop(end);
+    g.connect(this.out);
+  }
   private voice?: GainNode;
   hush() { const c = this.c; if (c && this.voice) this.voice.gain.setTargetAtTime(0, c.currentTime, 0.02); this.voice = undefined; }
   /** Funkspruch: Knacken, dann Silben ohne Worte durch einen engen Lautsprecher. `cut`: reißt im Rauschen ab */
@@ -141,7 +154,13 @@ export class Sound {
       case 'uncloak': this.tone(1100, 280, 0.08, 0.28, 'sine'); this.burst(1500, 2, 0.1, 0.25, 'bandpass', 4200); break;
       case 'alarm': for (const d of [0, 0.3, 0.6]) { this.tone(880, 880, 0.12, 0.14, 'square', d); this.tone(660, 660, 0.12, 0.14, 'square', d + 0.15); } this.tone(90, 34, 0.8, 0.3); break;
       case 'gust': this.burst(260, 0.8, 0.5, 3.4, 'bandpass', 900); break;
-      case 'enter': this.tone(70, 48, 0.25, 0.5); this.burst(300, 0.7, 0.15, 0.5); break;
+      case 'enter': break;
+      case 'liftdoor': this.burst(700, 0.8, 0.2, 0.36, 'bandpass', 1900); this.tone(210, 150, 0.07, 0.3, 'sawtooth'); this.tone(140, 60, 0.3, 0.12, 'sine', 0.32); break;
+      case 'liftgo': this.tone(92, 40, 0.6, 0.35); this.motor(true); break;
+      case 'storey': this.burst(420, 1, 0.34, 0.16, 'bandpass', 160); this.tone(78, 46, 0.3, 0.14); break;
+      case 'liftstop': this.motor(false); this.tone(74, 34, 0.7, 0.4); this.burst(900, 0.7, 0.24, 0.3, 'bandpass', 240); [880, 1175].forEach((h, i) => this.tone(h, h, 0.07, 0.5, 'triangle', 0.12 + i * 0.16)); break;
+      case 'plunge': this.swell(0.7, 0.5, 1.1, 260, 1500, 420); break;
+      case 'rung': this.tone(430 * r, 400, 0.13, 0.14, 'triangle'); this.burst(1900, 2, 0.3, 0.06); break;
       case 'checkpoint': this.tone(440, 660, 0.07, 0.4, 'triangle'); break;
       case 'flyby': this.swell(0.42, 0.9, 2.6, 900, 2600, 260); this.swell(0.42, 0.9, 1.1, 190, 210, 90, 'sawtooth'); break;
       case 'horn': for (const d of [0, 0.5]) for (const h of [98, 123.5, 147]) this.tone(h, h * 0.99, 0.55, d ? 0.9 : 0.32, 'sawtooth', d); break;

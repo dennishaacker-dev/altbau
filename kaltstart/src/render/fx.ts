@@ -14,6 +14,8 @@ export class Fx {
   gust = { value: 0 };
   /** Fahrtwind in der Anfangsszene, in Metern */
   flow = { value: 0 };
+  /** 0: kein Schnee, solange ein Gebäudestück das Bild füllt */
+  calm = { value: 1 };
   group = new THREE.Group();
   /** Sog hinter der Figur: Spur aus Orten (xy) und Geschwindigkeit mal Stärke (zw) */
   readonly trail = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, -99, 0, 0)) };
@@ -40,7 +42,7 @@ export class Fx {
     // Flocken schreiben Tiefe, damit sie vor der unscharfen Stadt scharf bleiben
     this.snow = new THREE.Points(g, new THREE.ShaderMaterial({
       transparent: true,
-      uniforms: { t: this.time, gu: this.gust, fl: this.flow, tr: this.trail, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
+      uniforms: { on: this.calm, t: this.time, gu: this.gust, fl: this.flow, tr: this.trail, cam: { value: new THREE.Vector3() }, px: { value: 100 } },
       vertexShader: /* glsl */`attribute vec3 rnd;uniform float t,px,gu,fl;uniform vec3 cam;uniform vec4 tr[16];varying float vA;varying vec3 vC;
         void main(){vec3 p=position;
           p.x+=-t*(1.2+rnd.x*1.6)+sin(t*.9+rnd.y*40.)*.35+gu*(.7+rnd.y*.6)+fl;p.y-=t*(.9+rnd.z*1.1);
@@ -56,7 +58,7 @@ export class Fx {
           float inside=step(20.,p.x)*step(p.x,28.)*step(p.y,5.1)*step(-4.5,p.z);inside=max(inside,step(100.,p.x)*step(p.x,280.));inside=max(inside,step(391.,p.x)*step(-5.3,p.z));inside=max(inside,step(363.,p.x)*step(p.y,7.8)*step(-5.,p.z));
           vA=(.35+.5*rnd.y)*(1.-inside)*smoothstep(1.,4.,-m.z);
           vC=mix(vec3(1.3,.72,.42),vec3(.6,.95,1.05),smoothstep(4.,18.,p.x));}`,
-      fragmentShader: `varying float vA;varying vec3 vC;void main(){if(vA<.05)discard;gl_FragColor=vec4(vC,vA);}`,
+      fragmentShader: `uniform float on;varying float vA;varying vec3 vC;void main(){if(vA*on<.05)discard;gl_FragColor=vec4(vC,vA*on);}`,
     }));
     this.snow.frustumCulled = false;
     this.group.add(this.snow);
@@ -80,6 +82,8 @@ export class Fx {
     return new THREE.CanvasTexture(c);
   }
 
+  /** Partikel mitnehmen, wenn unterwegs der Raum wechselt */
+  shift(dx: number, dy: number) { for (const p of this.parts) { p.x += dx; p.y += dy; } for (const v of this.trail.value) { v.x += dx; v.y += dy; } }
   halo(x: number, y: number, z: number, size: number, color: number, k = 1) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: new THREE.Color(color).multiplyScalar(k), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     s.position.set(x, y, z); s.scale.setScalar(size);

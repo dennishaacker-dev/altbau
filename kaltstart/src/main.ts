@@ -3,6 +3,8 @@ import './styles.css';
 import * as THREE from 'three';
 import { Sound } from './audio';
 import { Input } from './input';
+import { CUT, RIDE_LAYER } from './render/shaft';
+import { LOOK } from './sim/ride';
 import { CHAR_LAYER, Character } from './render/character';
 import { Fx } from './render/fx';
 import { FogField } from './render/fog';
@@ -11,7 +13,7 @@ import { makePost } from './render/post';
 import { World } from './render/world';
 import { IMPLANTS } from './sim/cyberware';
 import { DT, Game, type Save } from './sim/game';
-import { GUARDS, ROOMS } from './sim/level';
+import { GUARDS, ROOMS, roomAt } from './sim/level';
 import { idle, type GameEvent } from './sim/player';
 import { Intro, PARK, STAND, type Cue, type Radio } from './intro';
 import { Ui } from './ui';
@@ -29,7 +31,7 @@ const fx = new Fx(), world = new World(fx), hero = new Character(world.scene);
 const squad = GUARDS.map(g => new Character(world.scene, g.kind));
 const shade = new FootShade(world.scene, [hero, ...squad]);
 // Figuren liegen auf einer eigenen Ebene: Alle Lampen der Welt müssen dort mitleuchten
-world.scene.traverse(o => { if (o instanceof THREE.Light) o.layers.enable(CHAR_LAYER); });
+world.scene.traverse(o => { if (o instanceof THREE.Light) { o.layers.enable(CHAR_LAYER); o.layers.enable(RIDE_LAYER); } });
 const fog = new FogField(world.pool, fx.trail.value), post = makePost(renderer, world.scene, cam, fog);
 const input = new Input(), ui = new Ui(), sound = new Sound();
 let game = new Game();
@@ -44,9 +46,9 @@ ui.saved = !!readSave();
 const SKY = { hof: 0.55, halle: 0.3, tunnel: 0.22, dach: 0.4, turm: 0.3 };
 let W = 1, H = 1, quality = 1;
 /** Schöne Grafik (nasser Boden, Verdeckung, Tiefenschärfe). Fürs Handy erst einmal aus */
-const LOOK = 'kaltstart-grafik', readLook = () => { try { return localStorage.getItem(LOOK); } catch { return null; } };
+const CHOICE = 'kaltstart-grafik', readLook = () => { try { return localStorage.getItem(CHOICE); } catch { return null; } };
 let chosen = readLook(), rich = chosen ? chosen === 'an' : true;
-ui.onLook = () => { rich = !rich; chosen = rich ? 'an' : 'aus'; try { localStorage.setItem(LOOK, chosen); } catch { /* kein Speicher */ } sound.play('ui'); };
+ui.onLook = () => { rich = !rich; chosen = rich ? 'an' : 'aus'; try { localStorage.setItem(CHOICE, chosen); } catch { /* kein Speicher */ } sound.play('ui'); };
 function resize() {
   W = innerWidth; H = viewHeight(); // TOUCH: sonst innerHeight
   // Auflösung auf etwa 1440p begrenzen, darüber sieht man bei Pixel-Art keinen Unterschied
@@ -88,7 +90,9 @@ function onEvent(e: GameEvent) {
     case 'die': shake = 0.3; hit = 1.5; input.rumble(1, 1, 450); break;
     case 'dock': input.clear(); ui.note = ''; ui.sel = [...game.cyber.owned].reverse().find(id => !game.cyber.has(id)) ?? 'arm'; ui.show('dock', game, input); break;
     case 'save': writeSave(game.save()); break;
-    case 'enter': look.set(p.x + p.face * 1.3, Math.max(FLOOR, p.y) + 2.95, 0); break;
+    case 'liftgo': case 'liftstop': shake = 0.06; input.rumble(0.5, 0.3, 200); break;
+    case 'storey': input.rumble(0.12, 0, 50); break;
+    case 'rung': input.rumble(0.05, 0.12, 30); break;
     case 'exit': writeSave(game.save()); input.clear(); ui.show('end', game, input); break;
     case 'respawn': hit = 1; break;
     case 'cloak': case 'uncloak': fx.emit(26, p.x, p.y + 0.9, 1.1, 0, 0.3, 1.6, PINK, 0.4, 1); input.rumble(0.1, 0.5, 120); break;
@@ -180,7 +184,12 @@ function simulate(dt: number) {
     for (const e of [...game.step(i)]) onEvent(e);
     if (ui.screen) { acc = 0; break; }
   }
+  // Wechselt unterwegs der Raum, rückt alles Sichtbare im selben Bild mit
+  const j = game.jump; if (j) { look.x += j.x; look.y += j.y; hero.shift(j.x, j.y); fx.shift(j.x, j.y); game.jump = null; if (!world.shaft.full && !world.shaft.cover) dark = Math.max(dark, 0.8); }
 }
+/** Kamera einer Fahrt: Abstand zur Figur am Anfang, in der Mitte und am Ende gehen weich ineinander über */
+let off: { x: number; y: number } | null = null;
+const soft = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 const v = new THREE.Vector3();
 function draw(dt: number) {
@@ -189,7 +198,7 @@ function draw(dt: number) {
   // Kamera: schaut in Laufrichtung voraus, folgt senkrecht träge
   const narrow = Math.max(1, 1.45 / cam.aspect);
   const scene = intro.directing ? intro.shot : null;
-  zoom += ((scene ? scene.zoom : ui.screen === 'dock' ? 0.68 : 1) - zoom) * (1 - Math.exp(-3 * dt));
+  zoom += ((scene ? scene.zoom : ui.screen === 'dock' ? 0.68 : game.ride && game.ride.part < 0.8 && game.ride.kind !== 'drop' ? 0.84 : 1) - zoom) * (1 - Math.exp(-3 * dt));
   const half = Math.tan(FOV * Math.PI / 360) * DIST * narrow * cam.aspect;
   let tx = rx + p.face * 1.3 + p.vx * 0.22, ty = Math.max(FLOOR, ry) + 2.95;
   if (ui.screen === 'dock') { tx = rx + half * 0.25; ty = ry + 1.25; }
@@ -197,6 +206,12 @@ function draw(dt: number) {
     // In den engen Schächten des Tunnels darf die Kamera bis an die Wand
     const r = ROOMS[game.room], pad = game.room === 'hof' ? 1.5 : 3; tx = Math.min(r.right - half + pad, Math.max(r.left + half - pad, tx));
   }
+  const ride = game.ride;
+  if (ride && !scene) {
+    off ??= { x: look.x - rx, y: look.y - ry };
+    const a = soft(ride.t / (ride.kind === 'drop' ? 0.5 : 1.3)), b = ride.swapped ? soft((ride.part - 0.55) / 0.45) : 0, c = ride.swapped ? ride.def.to.x : ride.def.from.x, mid = (o: number, m: number, e: number) => { const q = o + (m - o) * a; return q + (e - q) * b; };
+    look.set(rx + mid(off.x, c - rx, tx - rx), ry + mid(off.y, LOOK[ride.kind], ty - ry), 0); tx = look.x; ty = look.y;
+  } else off = null;
   // Die Szene führt die Kamera genau, nach dem Schnitt springt sie mit
   if (scene) look.set(scene.camX, scene.camY, 0);
   look.x += ((scene ? look.x : tx) - look.x) * (1 - Math.exp(-2.8 * dt)); look.y += ((scene ? look.y : ty) - look.y) * (1 - Math.exp(-(p.vy < -8 ? 7 : 3.2) * dt));
@@ -249,6 +264,7 @@ function draw(dt: number) {
   }
   fx.lines(lines);
   fog.shots(game, dt); world.pool.shadows = rich; world.pool.flash = fog.flash(look.x);
+  const reach = Math.tan(FOV * Math.PI / 360) * (DIST * zoom * narrow - CUT) + 0.35; world.shaft.update(game, look.x, look.y + 0.16, reach, reach * cam.aspect); cam.layers.set(world.shaft.full ? RIDE_LAYER : 0); fx.calm.value = 1 - Math.min(1, world.shaft.cover * 1.15);
   world.update(game, intro, dt, time, look.x, look.y);
   world.pool.forFigures = true;
   hero.update(p, game.cyber, dt, time, renderer, rx, ry, false, scene && !scene.body ? 1e9 : rx);
@@ -265,8 +281,8 @@ function draw(dt: number) {
   if (ui.screen === null && intro.state !== 'run') sound.jets(game.time, p.x);
   world.blow(PARK.x, scene && !scene.canyon ? Math.max(0, Math.min(1, (8.5 - scene.y) / 4)) * scene.thrust : 0, dt, slam); slam = 0;
   sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
-  fog.update(game, time, look.x); for (const m of world.flatMist) m.visible = !rich;
-  post.draw(dt, rich, SKY[game.room], fog.on(look.x));
+  fog.update(game, time, look.x, world.shaft.solid); for (const m of world.flatMist) m.visible = !rich;
+  post.draw(dt, rich, ride ? SKY[roomAt(ride.def.from.x)] + (SKY[roomAt(ride.def.to.x)] - SKY[roomAt(ride.def.from.x)]) * ride.blend : SKY[game.room], fog.on(look.x));
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
 

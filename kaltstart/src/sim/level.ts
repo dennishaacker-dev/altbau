@@ -62,7 +62,7 @@ export const H = {
   walk: { x0: 136, x1: 145, y0: 8.7, y: 9 },
   ledge: { x0: 120, x1: 133.4, y0: 13.5, y: 13.9 },
   roof: 122.6, shard: { x: 136.9, y: 9 },
-  gate: 155.6,
+  gate: 155.6, /** Aufzug im Gang dahinter */ cage: 158.3,
 };
 /** Kühltunnel: man kommt rechts herunter und steigt links wieder auf */
 export const K = {
@@ -154,7 +154,7 @@ export const WAYS = {
   toHalle: { x: H.lift, y: 0, how: 'walk', face: 1 },
   toZone: { x: L.exit, y: 0, how: 'walk', face: -1 },
   hatchDown: { x: 249.9, y: 10.6, how: 'fall', face: -1 },
-  hatchUp: { x: H.hatch.x0, y: 0, how: 'climb', face: -1 },
+  hatchUp: { x: H.hatch.x1, y: 0, how: 'climb', face: 1 },
   shaftUp: { x: L.pit.x1, y: 0, how: 'climb', face: 1 },
   shaftDown: { x: 203.9, y: 11, how: 'fall', face: 1 },
   toRoof: { x: D.door, y: 0, how: 'walk', face: 1 },
@@ -163,6 +163,7 @@ export const WAYS = {
   toTower: { x: C.door + 0.8, y: 0, how: 'walk', face: 1 },
   offTower: { x: H.gate - 3.2, y: 0, how: 'walk', face: -1 },
 } satisfies Record<string, Arrival>;
+export type WayId = keyof typeof WAYS;
 
 /** Dampfdüsen: `on` Sekunden Dampf, `off` Sekunden Pause */
 export interface Steam { x: number; on: number; off: number; phase: number }

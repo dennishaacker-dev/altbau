@@ -42,7 +42,7 @@ Kartenentwurf: `design/karte.html`, dazu `node design/karte-pruefen.mjs` (sucht 
 
 - Alle Räume liegen in **einer** Welt weit auseinander (Hof ab x = -20, Halle ab 120, Tunnel ab 202, Dächer ab 300, Turm ab 400). `roomAt(x)` sagt, wo man ist; nur Wachen des aktuellen Raums denken.
 - Neuer Raum: Maße und Kollision in `src/sim/level.ts` (`ROOMS`, `WAYS`, `makeSolids`), Aussehen in `src/render/rooms.ts` und `roofs.ts`, Kartenfeld in `src/map.ts`.
-- Übergänge (`WAYS`): gehend, aus dem Schacht kletternd oder fallend. Geöffnetes bleibt offen (`Game.open`).
+- Übergänge (`WAYS`) laufen ohne Schnitt: Aufzug, Leiter oder Sturz. `src/sim/ride.ts` rechnet die Fahrt, `src/render/shaft.ts` zeichnet das Gebäudestück im Querschnitt dazwischen. Solange es das ganze Bild füllt, wechselt die Fahrt unbemerkt in den anderen Raum. Springen oder Benutzen beschleunigt Aufzug und Leiter. Geöffnetes bleibt offen (`Game.open`).
 - Gespeichert wird an Stationen, beim Raumwechsel und bei Funden, im Browser unter `kaltstart-1`.
 - Duo im Turm: `mate` in `GUARDS` verknüpft Schildträger und Schützen. Der Schütze bleibt hinter dem Schild (`G.behind`), der Schild senkt sich nur, während er feuert.
 - Schöne Grafik: `src/render/depth.ts` (nasser Boden mit Spiegelung, Umgebungsverdeckung, Tiefenschärfe), je Raum eine eigene Bodenoberfläche, umschaltbar im Pausenmenü.

@@ -1,5 +1,7 @@
+/** Ein Rechenschritt */
+export const DT = 1 / 120;
 export type State =
-  | 'ground' | 'air' | 'roll' | 'hang' | 'climb' | 'land' | 'force' | 'use' | 'gone'
+  | 'ground' | 'air' | 'roll' | 'hang' | 'climb' | 'land' | 'force' | 'use' | 'ride' | 'gone'
   | 'cover' | 'melee' | 'hurt' | 'dead';
 export type Move = 'jab' | 'cross' | 'kick' | 'heavy' | 'takedown' | 'baton' | 'bash' | 'rush';
 /** Sturmangriff mit Schild: bis `wind` ausholen, bis `stop` rennen, bis `end` taumeln */
@@ -16,6 +18,7 @@ export interface Actor {
   ledge: { x: number; y: number };
   forceTime: number; forceKind: string;
   grounded: boolean;
+  /** Haltung während einer Fahrt zwischen den Räumen */ ride?: 'walk' | 'stand' | 'ladder' | 'fall'; /** geht nach hinten (1) oder nach vorn (-1) */ deep?: number;
   aiming: boolean; aimA: number; shotT: number;
   move: Move; moveTime: number; hitT: number;
 }

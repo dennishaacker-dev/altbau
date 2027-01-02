@@ -21,6 +21,7 @@ export type GameEvent =
   | 'jump' | 'servo' | 'land' | 'hardland' | 'step' | 'roll' | 'grab' | 'climb'
   | 'force' | 'forced' | 'pickup' | 'denied' | 'respawn' | 'dock' | 'exit' | 'empty'
   | 'cover' | 'shoot' | 'reload' | 'dry' | 'swing' | 'heavy' | 'dash' | 'hit' | 'clank' | 'break' | 'kill' | 'takedown'
+  | 'liftdoor' | 'liftgo' | 'liftstop' | 'storey' | 'plunge' | 'rung'
   | 'gshoot' | 'gaim' | 'lock' | 'rush' | 'slam' | 'alert' | 'huh' | 'hurt' | 'die' | 'checkpoint' | 'enter' | 'save' | 'cloak' | 'uncloak' | 'alarm' | 'gust';
 
 export const T = {
@@ -63,6 +64,8 @@ export class Player implements Actor {
   /** Restzeit, in der man sich von der Wand löst */
   outT = 0;
   private peek = 0;
+  /** Unterwegs zwischen zwei Räumen: niemand kann ihm etwas tun */
+  riding = false; ride: 'walk' | 'stand' | 'ladder' | 'fall' = 'stand'; deep = 0;
   travel = 0;       // zurückgelegte Strecke, treibt den Laufzyklus
   servoT = 99;      // Zeit seit letztem Servosprung
   ledge = { x: 0, y: 0 };
@@ -122,13 +125,13 @@ export class Player implements Actor {
   }
 
   /** An der Wand: unsichtbar für Streifen und für Kugeln nicht zu treffen */
-  get hidden() { return this.state === 'cover' && this.outT <= 0 && this.t > 0.12; }
+  get hidden() { return this.riding || this.state === 'cover' && this.outT <= 0 && this.t > 0.12; }
   /** Stellen, an denen schon eine Wache an der Wand steht */
   taken: number[] = [];
   /** Wand im Rücken und Platz daran */
   get wall() { return !!wallAt(this.x, this.y) && !this.taken.some(x => Math.abs(x - this.x) < 0.8); }
   /** Unverwundbar in der Mitte der Rolle */
-  get evading() { return (this.state === 'roll' && this.t > 0.03 && this.t < 0.44) || this.state === 'gone'; }
+  get evading() { return this.state === 'ride' || this.riding || (this.state === 'roll' && this.t > 0.03 && this.t < 0.44) || this.state === 'gone'; }
   get h() { return this.low || this.state === 'roll' ? T.hLow : T.h; }
 
   set(s: State) { this.state = s; this.t = 0; }
@@ -198,8 +201,8 @@ export class Player implements Actor {
     this.set('climb'); this.events.push('climb');
   }
   fallIn(x: number, y: number, face: 1 | -1) {
-    this.x = this.prevX = x; this.y = this.prevY = this.peak = y; this.vx = 0; this.vy = -8; this.face = face;
-    this.airT = 1; this.servoTried = true; this.noGrab = 0.5; this.low = this.sneak = false; this.set('air');
+    this.x = this.prevX = x; this.y = this.prevY = this.peak = y; this.vx = 0; this.vy = -17; this.face = face;
+    this.z = 0; this.airT = 1; this.servoTried = true; this.noGrab = 0.5; this.low = this.sneak = false; this.set('air');
   }
 
   startForce(kind: string, time: number, face: 1 | -1) {
@@ -404,6 +407,7 @@ export class Player implements Actor {
         break;
       }
       case 'use':
+      case 'ride':
       case 'gone':
         this.vx = 0;
         break;
@@ -426,7 +430,7 @@ export class Player implements Actor {
 
   respawn() {
     this.x = this.prevX = this.safe.x; this.y = this.prevY = this.safe.y;
-    this.vx = this.vy = 0; this.low = this.sneak = this.cloaked = false; this.drawnT = 0;
+    this.vx = this.vy = this.z = 0; this.riding = false; this.low = this.sneak = this.cloaked = false; this.drawnT = 0;
     this.set('ground');
   }
 }

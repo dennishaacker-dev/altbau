@@ -70,7 +70,9 @@ const { chromium } = require('playwright'), path = require('path');
     must(go(1, q => k.game.finds.has('chip'), 400), 'Neuralchip');
     must(go(1, q => q.x > 38.6 && q.y === 0, 500), 'Wachzone');
     must(brawl(), 'Wachzone durchquert');
-    const lift = room => { for (let n = 0; n < 40 && k.game.room !== room; n++) { const d = 71.5 - P().x; pad.axes[0] = Math.abs(d) > 0.6 ? Math.sign(d) : 0; f(4); tap(2); } pad.axes[0] = 0; f(20); };
+    // Die Fahrt zu Ende sehen: nichts drücken, bis die Figur wieder frei steht
+    const ride = () => { for (const n of [0, 1, 2, 3, 7, 13]) B(n, false); pad.axes[0] = 0; for (let n = 0; n < 400 && k.game.ride; n++) f(); f(6); must(!k.game.ride && k.game.fade === 0, 'Fahrt ohne Schnitt beendet'); };
+    const lift = room => { for (let n = 0; n < 40 && k.game.room !== room; n++) { const d = 71.5 - P().x; pad.axes[0] = Math.abs(d) > 0.6 ? Math.sign(d) : 0; f(4); tap(2); } ride(); };
     lift('halle'); must(k.game.room === 'halle', 'Aufzug in die Halle');
 
     // Ab hier: Regel je Bild, bis das Ziel erreicht ist. Gibt [Richtung, gedrückte Knöpfe] zurück
@@ -85,13 +87,15 @@ const { chromium } = require('playwright'), path = require('path');
     // Springt von einer Stelle in eine Richtung und zieht sich hoch
     const leap = (from, dir, top, what) => must(drive((q, i) => {
       if (q.state === 'hang') return [dir, i % 8 < 4 ? [0] : []];
+      // Kante verfehlt: zurück über den Absprungpunkt lenken und noch einmal versuchen
+      if (q.state === 'air' && q.vy < -1 && q.y < top - 2.2 && Math.abs(from - q.x) > 0.1) return [Math.sign(from - q.x)];
       if (q.state === 'air' || q.state === 'climb') return [q.y > top - 2.6 ? dir : 0, q.vy > 0 ? [0] : []];
       const d = from - q.x; if (Math.abs(d) > (q.face === dir ? 0.35 : 0.12)) return [Math.sign(d) * Math.min(1, Math.abs(d) + 0.3)];
-      return [q.face === dir ? 0 : dir * 0.5, q.face === dir && k.game.cyber.energy >= 1 && i % 6 < 3 ? [0] : []];
+      return [q.face === dir ? 0 : dir * 0.5, q.face === dir && k.game.cyber.energy >= 1 && i % 6 < 5 ? [0] : []];
     }, q => q.state === 'ground' && Math.abs(q.y - top) < 0.05), what);
 
     must(drive((q, i) => [q.x < 132.9 ? 1 : 0, q.x > 132.9 && q.state === 'ground' && i % 20 < 2 ? [2] : []], () => k.game.hatchOpen === 1), 'Lastentor aufgestemmt');
-    must(drive(() => [1], () => k.game.room === 'tunnel'), 'in den Tunnel gefallen');
+    must(drive(() => [1], () => k.game.room === 'tunnel'), 'in den Tunnel gefallen'); ride();
     f(40); must(P().grounded && P().hp === 3, 'heil gelandet');
     const jets = [[243.6, 1.3, 2, 0], [236.6, 1.3, 1.8, 0], [234.4, 1.3, 1.8, 1.55], [229.2, 1.1, 3.2, 0]];
     must(drive((q, i) => {
@@ -115,7 +119,7 @@ const { chromium } = require('playwright'), path = require('path');
     must(drive(q => [q.x > 209.6 ? -1 : 0], q => q.x < 209.7), 'Station im Tunnel'); tap(2); must(k.ui.screen === 'dock' && k.ui.sel === 'legs', 'Station geöffnet'); tap(0); tap(1);
     must(k.game.cyber.installed.size === 2, 'beide Implantate aktiv');
     leap(204.6, -1, 4.9, 'Schacht, erste Stufe'); f(90); leap(202.8, 1, 9.8, 'Schacht, zweite Stufe');
-    drive((q, i) => [0, i % 10 < 3 ? [2] : []], () => k.game.room === 'hof', 100); f(50); must(k.game.room === 'hof' && P().y === 0, 'durchs Gitter in den Hof');
+    drive((q, i) => [0, i % 10 < 3 ? [2] : []], () => k.game.room === 'hof', 100); ride(); f(50); must(k.game.room === 'hof' && P().y === 0, 'durchs Gitter in den Hof');
     must(go(1, q => q.y > 5.1 && q.state === 'ground', 400, q => q.state === 'ground' && q.x > 15.3 && q.x < 16), 'Steg per Servosprung');
     must(go(1, q => q.x > 24.2, 400), 'am Spind'); f(150); tap(2); f(60); must(k.game.cyber.energyMax === 4, 'Energiezelle');
     must(go(1, q => q.x > 38.6 && q.y === 0, 500), 'wieder in der Wachzone');
@@ -130,13 +134,14 @@ const { chromium } = require('playwright'), path = require('path');
     }, q => !k.game.guards[id].alive || q.y < 8, 500);
     // Rollt der Bot beim Kampf vom Steg, klettert er noch einmal
     for (let n = 0; n < 4 && !(P().y === 9 && !k.game.guards[4].alive); n++) {
+      f(n * 45); // nach einem Fehlversuch trifft er die Wache an anderer Stelle ihrer Runde
       if (P().x < 138) must(drive((q, i) => [1, q.state === 'air' ? (q.vy > 0 ? [0] : []) : q.x > 133 && q.x < 133.9 && i % 4 < 2 ? [0] : []], q => q.x > 138 && q.y === 0), 'über die offene Luke');
       leap(139.3, 1, 2.6, 'auf den Container'); f(60); leap(144.5, 1, 5.8, 'hängender Container'); f(60);
       leap(147.5, -1, 9, 'Steg in der Halle'); shoot(4); f(60);
     }
     must(drive(q => [q.x > 137.6 ? -1 : 0], () => k.game.finds.has('shard2')), 'Fahndungsbefehl gefunden');
     leap(136.5, -1, 13.9, 'Sims per Servosprung');
-    must(drive(q => [q.x > 122.8 ? -1 : 0], q => q.x < 122.9), 'an der Dachtür'); tap(2); f(20); must(k.game.room === 'dach', 'auf den Dächern');
+    must(drive(q => [q.x > 122.8 ? -1 : 0], q => q.x < 122.9), 'am Aufzug zum Dach'); tap(2); ride(); must(k.game.room === 'dach', 'auf den Dächern');
     const calm = () => { const c = k.game.time % 7; return c > 2.3 && c < 5.2; }, drawn = () => k.game.wind;
     // Läuft an, wartet an der Kante auf Windstille und springt. Gegner werden im Nahkampf gestellt
     const cross = (edge, land, servo, what) => must(drive((q, i) => {
@@ -176,10 +181,10 @@ const { chromium } = require('playwright'), path = require('path');
     drive(() => [1], () => k.game.shut[1] > 0, 200); f(20); must(P().x < 374, 'sichtbar: Schott knallt zu');
     const sneak = (gate, until, what) => { drive(q => [q.x > gate - 2.9 ? -1 : 0], q => q.x < gate - 2.8, 200); f(150); tap(4); must(P().cloaked, 'getarnt'); must(drive(() => [1], until, 200), what); };
     sneak(374, q => q.x > 381.2, 'durch die Lichtschranke, an der Wache vorbei'); must(k.game.guards[10].alive, 'Wache hat nichts bemerkt');
-    drive((q, i) => [0, i % 10 < 3 ? [2] : []], () => k.game.room === 'halle', 100); f(50); must(k.game.room === 'halle' && P().y === 5.8, 'Materialschacht in die Halle');
+    drive((q, i) => [0, i % 10 < 3 ? [2] : []], () => k.game.room === 'halle', 100); ride(); f(50); must(k.game.room === 'halle' && P().y === 5.8, 'Materialschacht in die Halle');
     if (P().cloaked) tap(4); must(!P().cloaked, 'Tarnung aus'); f(90);
     must(drive(() => [1], q => q.y === 0 && q.x > 151.5), 'vor dem Kontrollturm');
-    sneak(155.6, () => k.game.room === 'turm', 'ungesehen in den Turm'); f(140);
+    sneak(155.6, () => k.game.room === 'turm', 'ungesehen in den Turm'); ride(); f(40);
     // Weg 1: Servos, über den Wartungsgang
     leap(403.9, 1, 5.2, 'Absatz im Foyer'); f(150); leap(407.9, 1, 10.2, 'Wartungsgang'); f(200);
     must(drive((q, i) => { if (q.state === 'hang') return [1, i % 8 < 4 ? [0] : []]; if (q.state === 'air') return [1, q.vy > 0 ? [0] : []]; return [1, q.x > 416.5 && i % 4 < 2 ? [0] : []]; }, q => q.state === 'ground' && q.x > 422.9, 400) && P().y === 10.2, 'Lücke im Gang');
@@ -195,7 +200,7 @@ const { chromium } = require('playwright'), path = require('path');
     must(drive((q, i) => [q.x < 413 ? 1 : 0, q.x > 412.9 && q.state === 'ground' && i % 20 < 2 ? [2] : []], () => k.game.open.has('vault'), 600), 'Panzertür aufgestemmt'); const d0 = k.game.deaths;
     must(drive((q, i) => {
       const [s, w] = [k.game.guards[11], k.game.guards[12]], live = [s, w].filter(g => g.alive).sort((a, b) => Math.abs(a.x - q.x) - Math.abs(b.x - q.x)), g = live[0], d = g.x - q.x, dir = Math.sign(d) || 1, far = Math.abs(d);
-      if (q.x < 415 && k.game.fade > 0) return [0]; if (k.game.ambush()) return [0, i % 4 < 2 ? [3] : []];
+      if (q.x < 415 && (k.game.fade > 0 || k.game.ride)) return [0]; if (k.game.ambush()) return [0, i % 4 < 2 ? [3] : []];
       const shooter = live.find(g => g.aiming), left = shooter ? 0.95 + shooter.shots * 0.75 - shooter.aimT : 9;
       if (g.state === 'melee' && far < 3 && q.state === 'ground') return [dir, i % 2 ? [1] : []];
       if (left < 0.12 && q.state === 'ground') return [dir, i % 2 ? [1] : []];

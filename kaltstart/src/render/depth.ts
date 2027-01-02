@@ -63,6 +63,9 @@ export function makeWet(m: THREE.MeshStandardMaterial) {
   };
 }
 
+/** Ungültige oder maßlose Glanzpunkte blitzen sonst für ein Bild weiß auf */
+const CLEAN = 'vec3 clean(vec3 v){return v.r+v.g+v.b<300.?max(v,vec3(0.)):vec3(.02);}';
+
 /** Zeichnet die Szene mit Tiefenpuffer und legt Umgebungsverdeckung darüber */
 export class ScenePass extends Pass {
   base = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
@@ -77,7 +80,7 @@ export class ScenePass extends Pass {
     super();
     this.base.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); this.shared.dep.value = this.base.depthTexture;
     const mk = (uniforms: Record<string, THREE.IUniform>, fragmentShader: string) => new THREE.ShaderMaterial({ uniforms: { ...this.shared, ...uniforms }, vertexShader: VERT, fragmentShader: DEPTH + fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-    this.copy = mk({ c: { value: this.base.texture } }, `uniform sampler2D c;void main(){gl_FragColor=vec4(textureLod(c,u,0.).rgb,lin(u));}`);
+    this.copy = mk({ c: { value: this.base.texture } }, `uniform sampler2D c;${CLEAN}void main(){gl_FragColor=vec4(clean(textureLod(c,u,0.).rgb),lin(u));}`);
     this.occ = mk({}, /* glsl */`
       float h(vec2 p){p=fract(p*vec2(443.897,441.423));p+=dot(p,p.yx+19.19);return fract((p.x+p.y)*p.x);}
       void main(){float z=lin(u);if(z>42.){gl_FragColor=vec4(1.);return;}
@@ -89,12 +92,12 @@ export class ScenePass extends Pass {
         for(int i=0;i<14;i++){float k=(float(i)+.5)/14.,an=r0+float(i)*2.4;vec2 o=vec2(cos(an)*res.y/res.x,sin(an))*R*k*k;
           vec3 v=pos(u+o)-P;float l=dot(v,v);s+=max(0.,dot(v,N)-.03-z*.0008)/(l+.06)*smoothstep(1.6,.5,l);}
         gl_FragColor=vec4(vec3(clamp(1.-s/14.*1.3,0.,1.)),1.);}`);
-    this.mix = mk({ c: { value: this.base.texture }, o: { value: this.ao.texture } }, /* glsl */`uniform sampler2D c,o;
+    this.mix = mk({ c: { value: this.base.texture }, o: { value: this.ao.texture } }, /* glsl */`uniform sampler2D c,o;${CLEAN}
       void main(){vec4 t=textureLod(c,u,0.);float z=lin(u),s=0.,w=0.;vec2 e=2./res;
         for(int y=-2;y<=1;y++)for(int x=-2;x<=1;x++){vec2 p=u+(vec2(x,y)+.5)*e;float k=1./(.05+abs(lin(p)-z));s+=textureLod(o,p,0.).r*k;w+=k;}
         // Leuchtendes bleibt hell
         float a=mix(s/w,1.,smoothstep(.5,1.6,max(t.r,max(t.g,t.b))));
-        gl_FragColor=vec4(t.rgb*mix(vec3(.05,.06,.08),vec3(1.),a),1.);}`);
+        if(!(a>=0.))a=1.;gl_FragColor=vec4(clean(t.rgb)*mix(vec3(.05,.06,.08),vec3(1.),a),1.);}`);
     mirror.hist.value = this.hist.texture;
   }
   override setSize(w: number, h: number) {

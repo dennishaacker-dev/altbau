@@ -91,7 +91,7 @@ export class Character {
           gl_FragColor=vec4(mix(c.rgb/l*pow(b,1./.45),vec3(1.5,.5,.35),hit)*shade,1.);}`,
       transparent: true,
     }));
-    this.quad.renderOrder = 1;
+    this.quad.renderOrder = 1; this.quad.layers.enable(2); // auch während der Fahrt zwischen den Räumen
     scene.add(this.quad);
   }
 
@@ -238,6 +238,9 @@ export class Character {
       a.rotation.z = lerp(a.rotation.z, th - off); a.rotation.x = lerp(a.rotation.x, tx * (Math.cos(th) > 0 ? 1 : 1)); e.rotation.z = lerp(e.rotation.z, el);
     }
   }
+
+  /** Der Raum hat unterwegs gewechselt: Mantelstoff mitnehmen, damit er nicht neu fällt */
+  shift(dx: number, dy: number) { for (const a of [this.cp, this.cq]) for (let i = 0; i < a.length; i += 3) { a[i] += dx; a[i + 1] += dy; } }
 
   private simCloth(dt: number, time: number, player: Actor) {
     this.root.updateMatrixWorld(true);

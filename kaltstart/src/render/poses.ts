@@ -80,6 +80,15 @@ const FALL = P({ lt: 38, lk: 46, lf: -14, rt: 4, rk: 46, rf: -24, lean: 9, curl:
 const LAND = P({ lt: 82, lk: 98, lf: 14, rt: 48, rk: 108, rf: -28, lean: 38, curl: 20, head: -22, la: 20, le: 22, ra: -38, re: 30, lo: 34, ro: 30 });
 const BALL = P({ lt: 124, lk: 138, rt: 116, rk: 134, lean: 44, curl: 40, head: 48, la: 62, le: 92, ra: 62, re: 92 });
 const HANG = P({ free: 1, hipY: 0.9, lt: 12, lk: 24, lf: -38, rt: -4, rk: 16, rf: -42, lean: -2, curl: -4, head: 14, la: 168, le: 12, ra: 168, re: 12, lo: 6, ro: 6, yaw: 50 });
+/** Leiter: Arme und Beine greifen über Kreuz */
+function rungs(ph: number): Pose {
+  const s = Math.sin(ph * Math.PI * 2), u = (q: number) => 0.5 + 0.5 * q;
+  return P({
+    free: 1, hipY: 0.93, lean: 7, curl: 3, head: 16, twist: s * 7, yaw: 16,
+    la: 104 + 44 * u(s), le: 64 - 46 * u(s), ra: 104 + 44 * u(-s), re: 64 - 46 * u(-s), lo: 5, ro: 5,
+    rt: 20 + 48 * u(s), rk: 22 + 62 * u(s), rf: 8, lt: 20 + 48 * u(-s), lk: 22 + 62 * u(-s), lf: 8,
+  });
+}
 const PULL = P({ free: 1, hipY: 0.94, lt: 70, lk: 92, lf: -12, rt: -8, rk: 30, rf: -40, lean: 30, curl: 16, head: -22, la: 68, le: 74, ra: 68, re: 74, lo: 12, ro: 12, yaw: 38 });
 const KNEE = P({ lt: 96, lk: 104, lf: 8, rt: 26, rk: 112, rf: -42, lean: 48, curl: 14, head: -32, la: 44, le: 16, ra: 40, re: 22, yaw: 14 });
 
@@ -143,6 +152,12 @@ function basePose(p: Actor, time: number): Posed {
       const k = c01(p.t / T.roll);
       const pose = seq([[0, CROUCH], [0.1, BALL], [0.8, BALL], [1, { ...CROUCH, lean: 24 }]], k);
       return { pose: { ...pose, roll: sm((k - 0.06) / 0.82) * 360 }, blend: 60, ik: 0 };
+    }
+    case 'ride': {
+      // Beim Gehen in die Tiefe dreht sich die Figur vom Betrachter weg, beim Herauskommen zu ihm hin
+      if (p.ride === 'ladder') return { pose: rungs(p.travel / 1.4), blend: 26, ik: 0 };
+      if (p.ride !== 'walk') return { pose: { ...IDLE, curl: IDLE.curl + Math.sin(time * 1.7) * 1.6, yaw: -38 }, blend: 9, ik: 0 };
+      return { pose: { ...gait(WALK, p.travel / 1.5, 24, 22, 5, 0.01), yaw: (p.deep ?? 0) * 62 }, blend: 14, ik: 0 };
     }
     case 'hang': { const s = Math.sin(time * 2.1) * 2.5; return { pose: { ...HANG, lt: HANG.lt + s, rt: HANG.rt + s * 0.7, lk: HANG.lk + s }, blend: 18, ik: 1 }; }
     case 'climb': {

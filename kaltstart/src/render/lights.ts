@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface LampDef { x: number; y: number; z: number; color: number; k: number; dist: number; seed?: number; halo?: THREE.Sprite; spot?: boolean; /** aktuelle Stärke 0..1 */ on?: () => number; at?: (v: THREE.Vector3) => void }
+export interface LampDef { x: number; y: number; z: number; color: number; k: number; dist: number; seed?: number; /** gehört zur Fahrt zwischen den Räumen */ ride?: boolean; halo?: THREE.Sprite; spot?: boolean; /** aktuelle Stärke 0..1 */ on?: () => number; at?: (v: THREE.Vector3) => void }
 
 /**
  * Dunkler, nasser Boden zeigt Schatten kaum. Deshalb dunkelt der Schatten der nächsten Lampe hier das fertige Bild
@@ -28,6 +28,8 @@ export class LightPool {
   private v = new THREE.Vector3();
   /** Nur bei schöner Grafik: die Lampe, die der Kamera am nächsten ist, wirft Schatten */
   set shadows(on: boolean) { this.spots[0].castShadow = on; }
+  /** Nur die Lampen der Fahrt, wenn sonst nichts zu sehen ist */
+  only = false;
   private power = 0;
   /** Das Mündungsfeuer steht dicht vor dem Schützen: Figuren bekommen nur einen Bruchteil ab, sonst überstrahlen sie */
   set forFigures(on: boolean) { if (this.flash && this.shadows) this.spots[0].intensity = this.power * (on ? 0.1 : 1); }
@@ -46,7 +48,7 @@ export class LightPool {
       return v;
     };
     const assign = (list: THREE.PointLight[] | THREE.SpotLight[], spot: boolean) => {
-      const near = this.defs.filter(d => !!d.spot === spot).map(d => ({ d, v: level(d), q: Math.abs(d.x - camX) + Math.max(0, Math.abs(d.y - camY) - 5) })).filter(e => e.v > 0.001).sort((a, b) => a.q - b.q);
+      const near = this.defs.filter(d => !!d.spot === spot && (!this.only || d.ride)).map(d => ({ d, v: level(d), q: Math.abs(d.x - camX) + Math.max(0, Math.abs(d.y - camY) - 5) })).filter(e => e.v > 0.001).sort((a, b) => a.q - b.q);
       // Wechselt die nächste Lampe, blendet der Schatten vorher aus und danach wieder ein
       if (spot) { const gap = near[1] ? near[1].q - near[0].q : 9; list[0].shadow!.intensity = Math.min(1, gap / 1.6); }
       const f = spot && this.shadows ? this.flash : null;

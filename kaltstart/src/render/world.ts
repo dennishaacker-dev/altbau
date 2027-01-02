@@ -12,6 +12,7 @@ import { Roofs } from './roofs';
 import { makeWet, puddle } from './depth';
 import { Drift, DriftMesh, type Foot } from './drift';
 import { Tower } from './tower';
+import { ShaftView, ladder, liftStop } from './shaft';
 import { Canyon } from './canyon';
 import type { Intro, Shot } from '../intro';
 
@@ -79,6 +80,9 @@ function boxGeo(w: number, h: number, d: number, m: THREE.Material, fit = false,
   return g;
 }
 
+/** Grundhelligkeit und Dunstfarbe je Raum */
+const DIM = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95, turm: 0.62 }, HAZE = { hof: 0x2a1c18, halle: 0x12262b, tunnel: 0x12262b, dach: 0x1d2226, turm: 0x12262b };
+
 export class World {
   scene = new THREE.Scene();
   mats: Mats;
@@ -95,7 +99,7 @@ export class World {
   private roofs: Roofs; houseMats: HouseMats;
   private tower: Tower;
   private drifts: DriftMesh[]; private wasAir = false;
-  private canyon: Canyon;
+  private canyon: Canyon; readonly shaft: ShaftView;
   /** Verschiebung der fernen Stadt, solange die Schlucht vorbeizieht */
   private drift = { value: 0 };
   private flight = { locked: 1, thrust: 0 };
@@ -190,9 +194,7 @@ export class World {
 
     // --- Aufzug ---
     b.box(28.6, 0, -5.6, 39, 14, -4.8, m.panel);
-    b.box(L.exit - 1.25, 0, -4.8, L.exit + 1.25, 2.9, -2.4, m.lift, undefined, true); this.snowCap(b, L.exit - 1.25, L.exit + 1.25, 2.9, -4.5, -2.5);
-    b.box(L.exit - 0.5, 3.05, -2.7, L.exit - 0.5 + 32 / PPM * 1.05, 3.05 + 18 / PPM, -2.55, m.neonC, undefined, true);
-    for (const x of [-0.9, 0.9]) b.tube([[L.exit + x, 2.9, -3.6], [L.exit + x, 14, -3.6]], 0.07, m.pipe);
+    liftStop(this, b, L.exit, 0, 11); ladder(this, b, 12, -0.95, 0.35);
     b.box(30, 4.6, -4.8, 31.3, 5.6, -4.1, m.ac, undefined, true); 
     this.yard(b);
     for (const q of L.walls) if (q.x0 < 100) this.wall(b, q);
@@ -236,7 +238,7 @@ export class World {
     const roof = D.blocks.map(([x0, x1, y]) => [x0, Math.min(x1, D.house), y] as [number, number, number]);
     this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501, Math.random, puddle), new Drift(roof, 26, 502, Math.random, puddle)].map(d => new DriftMesh(d, m.snow, s));
     this.tower = new Tower(this);
-    this.canyon = new Canyon(this);
+    this.canyon = new Canyon(this); this.shaft = new ShaftView(this);
   }
 
   /** Fernes Flugauto, das zwischen `x0` und `x1` hin und her fliegt */
@@ -548,9 +550,10 @@ export class World {
   update(g: Game, intro: Intro, dt: number, t: number, camX: number, camY: number) {
     this.fly(intro, dt, t, camX, camY);
     // Grundhelligkeit und Nebel je Raum
-    const room = roomAt(camX), dim = { hof: 1, halle: 0.75, tunnel: 0.34, dach: 0.95, turm: 0.62 }[room];
+    const room = roomAt(camX), ride = this.shaft.ride, a0 = ride ? roomAt(ride.def.from.x) : room, b0 = ride ? roomAt(ride.def.to.x) : room, mix = ride?.blend ?? 0;
+    const dim = DIM[a0] + (DIM[b0] - DIM[a0]) * mix, open = 1 - this.shaft.cover; this.pool.only = this.shaft.full;
     for (const [l, k] of this.front) l.intensity = k * dim;
-    (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : room === 'dach' ? 0x1d2226 : 0x12262b);
+    (this.scene.fog as THREE.FogExp2).color.setHex(HAZE[a0]).lerp(this.fogC.setHex(HAZE[b0]), mix);
     // In der Schlucht verschwindet die Ferne im Abendlicht, nach hinten im kalten Dunst
     const f = this.scene.fog as THREE.FogExp2, a = this.air; f.density = 0.012;
     if (a?.canyon && a.free > 0) { const back = a.aim.x > a.eye.x; f.density = 0.012 + 0.002 * a.free; f.color.lerp(this.fogC.setHex(back ? 0x2c2428 : 0x8a4420), a.free); }
@@ -563,7 +566,7 @@ export class World {
     // Die Sonne wandert mit der Kamera mit; über der Wachzone ist sie schon untergegangen
     const sx = Math.round(camX / 7) * 7, night = Math.min(1, Math.max(0, (camX - 27) / 13));
     this.sun.target.position.set(sx, 0, 0); this.sun.position.set(sx - 26, 17, -24);
-    this.sun.color.setHex(0xff8246).lerp(new THREE.Color(0x7fb8d8), night); this.sun.intensity = room === 'tunnel' ? 0 : 5.2 - night * 2.6;
+    this.sun.color.setHex(0xff8246).lerp(new THREE.Color(0x7fb8d8), night); this.sun.intensity = room === 'tunnel' ? 0 : (5.2 - night * 2.6) * open;
     this.search.forEach((m, i) => { m.rotation.z = Math.sin(t * 0.35 + i * 2.1) * 0.45; });
     for (const i of this.items) { i.o.visible = !g.finds.has(i.id); i.o.position.y = i.y + Math.sin(t * 2.2) * 0.07; i.o.children[0].rotation.y = t * 1.6; }
     for (const c of this.cars) { c.o.position.x += c.v * dt; if (c.o.position.x > c.x1) c.o.position.x = c.x0; if (c.o.position.x < c.x0) c.o.position.x = c.x1; }

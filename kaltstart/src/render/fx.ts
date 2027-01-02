@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from './pix';
 
-const NOISE = /* glsl */`
+export const NOISE = /* glsl */`
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -27,7 +27,7 @@ export class Fx {
   private snow: THREE.Points;
   private burst: THREE.Points;
   private parts: { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; c: THREE.Color; g: number }[] = [];
-  private glowTex: THREE.Texture;
+  glowTex: THREE.Texture;
 
   constructor() {
     this.glowTex = this.radial();

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CANYON, WIPE, type Shot } from '../intro';
+import { NOISE } from './fx';
 import { rng } from './pix';
-import type { Roofs } from './roofs';
+import { Houses, flatSnow, makeHouseMats, makeStreet, makeTraffic, type HouseKind } from './houses';
 import { Batch, quad, type World } from './world';
 
 /** Häuserschlucht der Anfangsszene. Ein Abschnitt von 96 m läuft endlos durch. */
@@ -14,19 +15,27 @@ export class Canyon {
 
   private sky!: THREE.Mesh; private show = { value: 0 }; private lane: THREE.Object3D[] = [];
 
-  constructor(private w: World, roofs: Roofs) {
-    const m = w.mats, P = CANYON.period, skins = [m.brick, m.corrCold, m.panel, m.corr, m.panelWarm], seg = new THREE.Group(), b = new Batch(), r = rng(71);
-    const row = (z: number, lo: number, hi: number, wMin: number, wMax: number, gap: number, seed: number, lit: number) => {
-      for (let x = 0, i = 0; x < P - wMin * 0.6; i++) {
-        const wd = Math.min(P - x - 0.5, wMin + r() * (wMax - wMin)), top = lo + r() * (hi - lo), q = z - r() * 2.5;
-        roofs.tower(b, x, x + wd, -22, top, q, skins[(i * 2 + seed) % 5], seed * 50 + i, lit);
-        b.box(x - 0.15, top, q - 5, x + wd + 0.15, top + 0.3, q + 0.15, m.beam); w.snowCap(b, x, x + wd, top + 0.3, q - 1.5, q + 0.1);
-        if (r() < 0.6) b.tube([[x + wd * 0.3, top, q - 2], [x + wd * 0.3, top + 2 + r() * 4, q - 2]], 0.07, m.pipe, 5);
-        if (r() < 0.6) b.box(x + wd * 0.55, top, q - 3, x + wd * 0.55 + 2, top + 1.3, q - 1, m.ac);
-        x += wd + 0.6 + r() * gap;
+  constructor(private w: World) {
+    const m = w.mats, P = CANYON.period, H = makeHouseMats(m), seg = new THREE.Group(), b = new Batch(), r = rng(71), snow = (to: Batch, x0: number, x1: number, y: number, z0: number, z1: number, fill?: number) => flatSnow(to, m.snow, x0, x1, y, z0, z1, fill);
+    /** Häuserzeile; die Typen wechseln sich ab, damit nie zwei gleiche nebeneinander stehen */
+    const row = (to: Batch, kinds: HouseKind[], z: number, lo: number, hi: number, wMin: number, wMax: number, gap: number, seed: number, lit: number, near = false) => {
+      const h = new Houses(to, m, H, snow);
+      for (let x = 0.3, i = 0; x < P - wMin * 0.6; i++) {
+        const wd = Math.min(P - x - 0.5, wMin + r() * (wMax - wMin)), top = lo + r() * (hi - lo);
+        h.house(kinds[i % kinds.length], x, x + wd, top, z - r() * 2.5, seed * 50 + i, lit, near); x += wd + 0.8 + r() * gap;
       }
+      h.flush();
     };
-    row(-24, 13, 27, 7, 13, 3, 1, 0.5); row(-12, 6, 17, 6, 11, 9, 2, 0.42); row(1.6, 4.4, 7.2, 8, 13, 7, 3, 0.3);
+    row(b, ['büro', 'stufen', 'platte', 'kapseln', 'büro', 'mietshaus', 'stufen', 'werk'], -24, 13, 28, 7, 13, 3, 1, 0.5);
+    row(b, ['mietshaus', 'kapseln', 'büro', 'platte', 'werk', 'stufen'], -12, 6, 17, 6, 11, 7, 2, 0.42);
+    row(b, ['werk', 'mietshaus', 'platte', 'kapseln', 'mietshaus', 'stufen'], 1.6, 4.4, 7, 8, 13, 5, 3, 0.34, true);
+    // Straßen tief unten, zwischen den Zeilen
+    makeStreet(b, P, m, [{ z0: -11.6, z1: -3.6 }, { z0: 2, z1: 12.8 }]);
+    // Werbetafeln und senkrechte Neonschilder
+    const vsign = (to: Batch, q: THREE.Material, x: number, y: number, z: number, k: number) => { const [sw, sh] = (q.userData.size as number[]).map(s => s * k); to.box(x, y, z, x + 0.16, y + sh, z + sw, H.beam); const f = quad(0, 0, sw, sh, 0), u = f.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, i % 2, i < 2 ? 1 : 0); for (const d of [1, -1]) { const g = f.clone(); g.rotateY(d * Math.PI / 2); g.translate(x + 0.08 + d * 0.1, y, d > 0 ? z + sw : z); to.add(g, q); } for (const h of [0.15, 0.85]) to.box(x + 0.04, y + sh * h, z - 1.6, x + 0.12, y + sh * h + 0.1, z, H.beam); };
+    const bill = (to: Batch, n: number, x: number, y: number, z: number, k: number) => { const [sw, sh] = (H.boards[n].userData.size as number[]).map(s => s * k); to.box(x, y, z, x + sw, y + sh, z + 0.25, H.boards[n], undefined, true); for (const h of [0.15, 0.5, 0.85]) to.box(x + sw * h, y - 0.4, z - 2.4, x + sw * h + 0.14, y + sh, z, H.beam); };
+    vsign(b, H.vPfand, 17, 5, -11.4, 1.6); vsign(b, H.vKino, 36.5, 4, -11.4, 1.7); vsign(b, H.vArzt, 57, 3.5, -11.4, 1.5); vsign(b, H.vBar, 78, 5, -11.4, 1.6); vsign(b, H.vHotel, 92, 4, -11.4, 1.7);
+    bill(b, 1, 32, 16, -21.6, 1.7); bill(b, 0, 70, 18, -21.6, 1.8); bill(b, 2, 2, 17, -21.6, 1.7);
     // Leuchtreklamen, teils hochkant an Auslegern
     for (const [x, y, z, q, k] of [[6, 11, -11.6, m.neonFood, 2.6], [27, 14, -11.4, m.neonHotel, 2.6], [45, 9.6, -11.4, m.neonCorp, 3], [63, 13, -11.4, m.neonAd, 3], [82, 10.4, -11.4, m.neonC, 2.6]] as const) {
       const [sw, sh] = (q.userData.size as number[]).map(s => s * k); b.box(x, y, z, x + sw, y + sh, z + 0.2, q, undefined, true);
@@ -40,9 +49,10 @@ export class Canyon {
     b.build(seg);
     for (const k of [-1, 0, 1, 2]) { const q = k ? seg.clone() : seg; q.position.x = P * k; q.userData.far = k < 0 || k > 1; this.roll.add(q); }
     // Gegenseite der Schlucht: nur zu sehen, wenn die Kamera selbst in der Schlucht fliegt
-    const c0 = b0(); function b0() { return new Batch(); }
-    const row2 = (z: number, lo: number, hi: number, gap: number, seed: number, lit: number) => { for (let x = 0, i = 0; x < P - 5; i++) { const wd = Math.min(P - x - 0.5, 7 + r() * 6), top = lo + r() * (hi - lo), q = z - r() * 2; roofs.tower(c0, x, x + wd, -22, top, q, skins[(i * 2 + seed) % 5], seed * 50 + i, lit); c0.box(x - 0.15, top, q - 5, x + wd + 0.15, top + 0.3, q + 0.15, m.beam); x += wd + 0.6 + r() * gap; } };
-    row2(-13, 9, 19, 6, 5, 0.42); row2(-25, 16, 29, 3, 6, 0.5);
+    const c0 = new Batch();
+    row(c0, ['platte', 'büro', 'mietshaus', 'werk', 'stufen', 'kapseln'], -13.4, 8, 19, 7, 13, 4, 5, 0.42);
+    row(c0, ['büro', 'stufen', 'platte', 'büro', 'kapseln'], -25, 17, 30, 7, 13, 3, 6, 0.5);
+    vsign(c0, H.vBar, 30, 2, -12.8, 1.7); vsign(c0, H.vKino, 54, 4, -12.8, 1.7); vsign(c0, H.vPfand, 75, 3, -12.8, 1.7); vsign(c0, H.vHotel, 93, 5, -12.8, 1.7); bill(c0, 0, 40, 2.5, -12.5, 1.3); bill(c0, 1, 3, 3, -12.5, 1.3); bill(c0, 2, 64, 1, -12.5, 1.3);
     for (const [x, y, q, k] of [[14, 10, m.neonHotel, 3], [38, 12, m.neonC, 3.4], [60, 9, m.neonFood, 3], [80, 13, m.neonCorp, 3]] as const) { const [sw, sh] = (q.userData.size as number[]).map(s => s * k); c0.box(x, y, -12.6, x + sw, y + sh, -12.4, q, undefined, true); }
     for (const k of [-1, 0, 1, 2]) { const q = new THREE.Group(); if (k === -1) c0.build(q); else q.add(...this.opp.children[0].children.map(o => o.clone())); q.rotation.y = Math.PI; q.position.x = P * (k + 1); this.opp.add(q); }
     this.roll.add(this.opp);
@@ -64,6 +74,14 @@ export class Canyon {
     for (const [x, y, z, v, left] of [[-26, 13.4, -7.5, 2.5, 1], [6, 14.2, -9, 3.4, 1], [24, 12.9, -8, 1.9, 1], [-8, 8.6, -5.6, 33, 0], [18, 8.3, -6, 31, 0], [34, 9, -5.8, 36, 0]]) {
       const o = w.car(left ? -1 : 1, left ? 0xffe0b0 : 0xffc080, 1.15); o.position.set(x, y, z); this.still.add(o); this.cars.push({ o, v }); this.lane.push(o);
     }
+    // Verkehr auf den Straßen, je Fahrtrichtung eine Gruppe
+    for (const [z, dir, v, seed] of [[-10, 1, 9, 1], [-7.2, -1, 8, 2], [4.4, 1, 11, 3], [9, -1, 10, 4]] as const) { const g = new THREE.Group(), one = makeTraffic(P, m, z, dir, seed, w.fx.glowTex); for (const k of [-1, 0, 1, 2]) { const q = k ? one.clone() : one; q.position.x = P * k; q.userData.far = k < 0 || k > 1; g.add(q); } g.position.x = CANYON.x; w.scene.add(g); this.traffic.push({ g, v: v * dir, at: seed * 17 }); }
+    // Dunst in Schichten über der Straße: nimmt dem Blick nach unten die Schärfe, ohne ihn zu verdecken
+    for (const [y, k] of [[-14, 0.2], [-5, 0.17]]) {
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(420, 90), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: k }, d: this.roller }, vertexShader: `varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}`,
+        fragmentShader: NOISE + /* glsl */`uniform float k,d;varying vec3 w;void main(){float n=fbm(vec2(w.x-d,w.z*1.6)*.09+${y.toFixed(1)}),a=smoothstep(.3,.75,n)*k;vec3 v=w-cameraPosition;a*=smoothstep(2.,12.,length(v));vec3 c=mix(vec3(.16,.13,.16),vec3(.78,.34,.15),smoothstep(40.,-60.,v.x));gl_FragColor=vec4(c,a);}` }));
+      q.rotation.x = -Math.PI / 2; q.position.y = y; q.renderOrder = 1; this.still.add(q); this.smog.push(q);
+    }
     this.still.position.x = CANYON.x; this.roll.position.x = CANYON.x;
     const haze = w.fx.mist(CANYON.x, 2.5, -10, 110, 15, 0xe07038, 0xe07038, 0.6, 0.05, 0.1), low = w.fx.mist(CANYON.x, 3.4, -3, 110, 8, 0xc8643a, 0xc8643a, 0.42, 0.09); this.still.attach(haze); this.still.attach(low);
     this.haze = haze; this.low = low;
@@ -71,9 +89,10 @@ export class Canyon {
     this.streaks.frustumCulled = false; for (let i = 0; i < 90; i++) { const a = r() * 6.28, d = 3 + r() * 8; this.sp.push([r() * 90 - 60, 10 + Math.sin(a) * d * 0.8, -2 + Math.cos(a) * d, 0.8 + r() * 0.7]); }
     this.still.add(this.streaks); this.makeHauler(m); this.still.add(this.hauler);
     // Haus dicht vor der Kamera, hinter dem der Schnitt in den Hof liegt
-    const c = new Batch(); roofs.tower(c, -WIPE.w / 2, WIPE.w / 2, -20, 40, 0, m.corrCold, 900, 0.06); const g = new THREE.Group(); c.build(g); this.wipe = g as never;
-    g.traverse(o => { o.castShadow = false; }); w.scene.add(this.roll, this.still, g);
+    const c = new Batch(), ch = new Houses(c, m, H, snow); ch.house('platte', -WIPE.w / 2, WIPE.w / 2, 40, 0, 900, 0.16); ch.flush(); const g = new THREE.Group(); c.build(g); this.wipe = g as never;
+    for (const q of [g, this.roll]) q.traverse(o => { o.castShadow = false; }); w.scene.add(this.roll, this.still, g);
   }
+  private traffic: { g: THREE.Group; v: number; at: number }[] = []; private roller = { value: 0 }; private smog: THREE.Object3D[] = [];
   private haze: THREE.Object3D; private low: THREE.Object3D;
   /** Frachter: 60 m lang, kommt entgegen und füllt die Schlucht. Nase zeigt nach +x */
   private makeHauler(m: World['mats']) {
@@ -94,17 +113,19 @@ export class Canyon {
 
   /** `speed` in m/s; `wipe`: Lage des nahen Hauses zur Kamera */
   update(s: Shot, camX: number, camY: number, dt: number) {
-    const { canyon: on, speed, wipe } = s, free = on && s.free > 0 && s.eye.z < 9;
+    const { canyon: on, speed, wipe } = s, open = on && s.free > 0, free = open && s.eye.z < 10.5;
     this.roll.visible = this.still.visible = on; this.wipe.visible = wipe !== null;
     if (wipe !== null) this.wipe.position.set(camX + wipe, camY - 8, 8.5);
+    for (const q of this.traffic) q.g.visible = on; this.smog[1].visible = this.w.pool.shadows; // in der schnellen Grafik reicht eine Schicht
     if (!on) return;
     this.show.value = Math.min(1, s.free * 12); this.w.fx.flow.value += speed * s.free * 0.6 * dt;
-    this.opp.visible = this.sky.visible = free; this.haze.visible = this.low.visible = s.free < 0.5; for (const q of this.roll.children) if (q.userData.far) q.visible = free;
+    this.opp.visible = free; this.sky.visible = open; this.haze.visible = this.low.visible = s.free < 0.5; for (const q of this.roll.children) if (q.userData.far) q.visible = open;
     this.hauler.visible = s.hauler !== null; if (s.hauler !== null) this.hauler.position.x = s.hauler; for (const o of this.lane) o.visible = s.hauler === null;
     // Lichtstreifen im Fahrtwind
     (this.streaks.material as THREE.MeshBasicMaterial).opacity = s.rush * 0.55; this.streaks.visible = s.rush > 0.02;
     if (this.streaks.visible) { this.sp.forEach((q, i) => { q[0] += speed * 1.5 * q[3] * dt; if (q[0] > 30) q[0] -= 90; this.o.position.set(q[0], q[1], q[2]); this.o.scale.set(1 + speed * 0.07 * q[3], 1, 1); this.o.updateMatrix(); this.streaks.setMatrixAt(i, this.o.matrix); }); this.streaks.instanceMatrix.needsUpdate = true; }
-    const P = CANYON.period; this.dist += speed * dt; this.roll.position.x = CANYON.x + this.dist % P - P * 1.5;
+    const P = CANYON.period; this.dist += speed * dt; this.roll.position.x = CANYON.x + this.dist % P - P * 1.5; this.roller.value = this.dist;
+    for (const q of this.traffic) { q.at += q.v * dt; q.g.position.x = CANYON.x + ((this.dist + q.at) % P + P) % P - P * 1.5; for (const c of q.g.children) if (c.userData.far) c.visible = open; }
     for (const c of this.cars) { c.o.position.x += c.v * dt; if (c.o.position.x > 42) c.o.position.x -= 84; }
   }
 }

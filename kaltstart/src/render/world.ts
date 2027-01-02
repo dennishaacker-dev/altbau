@@ -235,7 +235,7 @@ export class World {
     const roof = D.blocks.map(([x0, x1, y]) => [x0, Math.min(x1, D.house), y] as [number, number, number]);
     this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501, Math.random, puddle), new Drift(roof, 26, 502, Math.random, puddle)].map(d => new DriftMesh(d, m.snow, s));
     this.tower = new Tower(this);
-    this.canyon = new Canyon(this, this.roofs);
+    this.canyon = new Canyon(this);
   }
 
   /** Umbaustation: dort wechselt man Implantate und speichert */
@@ -549,7 +549,7 @@ export class World {
     (this.scene.fog as THREE.FogExp2).color.setHex(room === 'hof' ? 0x2a1c18 : room === 'dach' ? 0x1d2226 : 0x12262b);
     // In der Schlucht verschwindet die Ferne im Abendlicht, nach hinten im kalten Dunst
     const f = this.scene.fog as THREE.FogExp2, a = this.air; f.density = 0.012;
-    if (a?.canyon && a.free > 0) { const back = a.aim.x > a.eye.x; f.density = 0.012 + 0.008 * a.free; f.color.lerp(this.fogC.setHex(back ? 0x2c2428 : 0x8a4420), a.free); }
+    if (a?.canyon && a.free > 0) { const back = a.aim.x > a.eye.x; f.density = 0.012 + 0.002 * a.free; f.color.lerp(this.fogC.setHex(back ? 0x2c2428 : 0x8a4420), a.free); }
     this.rooms.update(g, t); this.roofs.update(g, dt, t); this.tower.update(g, t); this.tread(g, dt, camX);
     this.fx.gust.value -= dt * g.wind * 13;
     const k = g.doorOpen, lift = g.player.state === 'force' ? Math.max(0, (k - 0.25) / 0.75) : k;

@@ -158,17 +158,31 @@ export class Houses {
     const a = s > 0 ? u : u + w, c = s > 0 ? u + w : u, P = (q: number, r: number) => side ? [at + d * e, r, q] : [q, r, at + d * e], N = side ? [d, 0, 0] : [0, 0, d];
     for (const [q, r, k, v] of [[a, y, u0, v0], [c, y, u1, v0], [c, y + h, u1, v1], [a, y, u0, v0], [c, y + h, u1, v1], [a, y + h, u0, v1]]) { this.pos.push(...P(q, r)); this.nor.push(...N); this.uvs.push(k, v); }
   }
+  /** Senkrechtes Neonschild an einem Ausleger, von beiden Seiten lesbar. `face`: zur Kamera gedreht statt quer zur Fassade */
+  vsign(to: Batch, q: THREE.Material, x: number, y: number, z: number, k: number, face = false) {
+    const [sw, sh] = (q.userData.size as number[]).map(s => s * k), B = this.h.beam;
+    if (face) { to.box(x, y, z - 0.2, x + sw, y + sh, z, q, undefined, true); for (const h of [0.15, 0.85]) to.box(x + sw / 2 - 0.05, y + sh * h, z - 1.6, x + sw / 2 + 0.05, y + sh * h + 0.1, z - 0.2, B); return; }
+    to.box(x, y, z, x + 0.16, y + sh, z + sw, B); const f = quad(0, 0, sw, sh, 0);
+    for (const d of [1, -1]) { const g = f.clone(); g.rotateY(d * Math.PI / 2); g.translate(x + 0.08 + d * 0.1, y, d > 0 ? z + sw : z); to.add(g, q); }
+    for (const h of [0.15, 0.85]) to.box(x + 0.04, y + sh * h, z - 1.6, x + 0.12, y + sh * h + 0.1, z, B);
+  }
+  /** Werbetafel auf Stützen */
+  bill(to: Batch, n: number, x: number, y: number, z: number, k: number) {
+    const [sw, sh] = (this.h.boards[n].userData.size as number[]).map(s => s * k); to.box(x, y, z, x + sw, y + sh, z + 0.25, this.h.boards[n], undefined, true);
+    for (const h of [0.15, 0.5, 0.85]) to.box(x + sw * h, y - 0.4, z - 2.4, x + sw * h + 0.14, y + sh, z, this.h.beam);
+  }
   flush() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     this.b.add(g, this.h.win); this.pos = []; this.nor = []; this.uvs = [];
   }
 
-  /** `near`: niedrige Reihe unter dem Flugweg, Dach bleibt flach genug, Rückseite ist zu sehen */
-  house(kind: HouseKind, x0: number, x1: number, top: number, z: number, seed: number, lit: number, near = false) {
-    const { b, m, h } = this, r = rng(seed * 131 + 7), w = x1 - x0, zb = z - DEEP, pick = <T>(a: readonly T[]) => a[r() * a.length | 0], Y0 = STREET - 0.5;
+  /** `base`: nur die Fassade ab dieser Höhe, ohne Läden und Dachaufbauten.
+   *  `near`: niedrige Reihe unter dem Flugweg, Dach bleibt flach genug, Rückseite ist zu sehen */
+  house(kind: HouseKind, x0: number, x1: number, top: number, z: number, seed: number, lit: number, near = false, base?: number) {
+    const { b, m, h } = this, bare = base !== undefined, r = rng(seed * 131 + 7), w = x1 - x0, zb = z - DEEP, pick = <T>(a: readonly T[]) => a[r() * a.length | 0], Y0 = base ?? STREET - 0.5;
     const home = () => r() < lit ? [r() < 0.04 ? 5 : pick([0, 0, 1, 1, 2, 3, 3, 4, 6, 7, 7]), 0] : [r() * 8 | 0, 1];
     const sides = (near ? ['front', 'right', 'left', 'back'] : ['front', 'right', 'left']) as Face[];
-    const rows = (gap: number, ww: number, wh: number, up: number, cell: () => number[], y1 = top, lo = STREET + 4.4) => {
+    const rows = (gap: number, ww: number, wh: number, up: number, cell: () => number[], y1 = top, lo = bare ? Y0 - 0.1 : STREET + 4.4) => {
       for (const f of sides) {
         const side = f === 'left' || f === 'right', a0 = side ? zb : x0, a1 = side ? z : x1, n = Math.max(1, Math.floor((a1 - a0 - 0.5) / gap)), m0 = a0 + (a1 - a0 - n * gap) / 2 + (gap - ww) / 2, at = f === 'front' ? z : f === 'back' ? zb : f === 'left' ? x0 : x1;
         for (let y = y1 - FLOOR; y > lo; y -= FLOOR) for (let i = 0; i < n; i++) { const [c, q] = cell(); this.win(f, at, m0 + i * gap, y + up, ww, wh, c, q); }
@@ -179,22 +193,22 @@ export class Houses {
 
     if (kind === 'mietshaus') {
       body(pick([h.brickRed, h.brickGrey, h.brickOld, h.plaster, h.plasterGreen])); rows(1.75, 1.05, 1.35, 0.7, home);
-      for (let y = top - FLOOR * 3; y > STREET + 5; y -= FLOOR * 3) ledge(y - 0.1, 0.08, 0.16, h.con);
+      for (let y = top - FLOOR * 3; y > Y0 + 5; y -= FLOOR * 3) ledge(y - 0.1, 0.08, 0.16, h.con);
       ledge(top - 0.35, 0.28, 0.5, h.con); ledge(top - 0.7, 0.12, 0.2, h.con);
       // Feuertreppe im Zickzack
       const fx = x0 + w * (0.2 + r() * 0.35), fw = 2.9;
-      for (let y = top - FLOOR, i = 0; y > STREET + 6; y -= FLOOR, i++) {
+      for (let y = top - FLOOR, i = 0; y > Y0 + 6; y -= FLOOR, i++) {
         b.box(fx, y + 0.45, z, fx + fw, y + 0.52, z + 0.95, m.dark); b.add(quad(fx, y + 0.52, fw, 0.85, z + 0.93), m.rail);
         b.tube([[fx + (i % 2 ? 0.3 : fw - 0.3), y + 0.5, z + 0.5], [fx + (i % 2 ? fw - 0.3 : 0.3), y + 0.5 - FLOOR, z + 0.5]], 0.05, m.pipe, 4);
       }
       // Regenrohr, Klimageräte
       b.tube([[x1 - 0.35, Y0, z + 0.12], [x1 - 0.35, top, z + 0.12]], 0.09, m.pipeRust, 5);
-      for (let y = top - FLOOR; y > STREET + 5; y -= FLOOR) if (r() < 0.35) { const a = x0 + 0.6 + r() * (w - 2); b.box(a, y + 0.05, z, a + 0.95, y + 0.68, z + 0.5, m.ac, undefined, true); }
+      for (let y = top - FLOOR; y > Y0 + 5; y -= FLOOR) if (r() < 0.35) { const a = x0 + 0.6 + r() * (w - 2); b.box(a, y + 0.05, z, a + 0.95, y + 0.68, z + 0.5, m.ac, undefined, true); }
     } else if (kind === 'platte') {
       const s = pick([h.con, h.conWarm, h.conDark]), par = pick([h.tile, h.tileBlue, h.corr, h.panelWarm]); body(s); rows(2, 1.3, 1.4, 0.7, home);
       // Loggien: je Stockwerk in denselben Achsen, mit Kram darauf
       const n = Math.floor((w - 0.5) / 2), m0 = x0 + (w - n * 2) / 2;
-      for (let i = 0; i < n; i++) if ((i + seed) % 3 !== 2) for (let y = top - FLOOR; y > STREET + 4.4; y -= FLOOR) {
+      for (let i = 0; i < n; i++) if ((i + seed) % 3 !== 2) for (let y = top - FLOOR; y > Y0 + 4.4; y -= FLOOR) {
         const a = m0 + i * 2 + 0.05; b.box(a, y + 0.1, z, a + 1.9, y + 0.2, z + 0.9, h.con); b.box(a, y + 0.2, z + 0.82, a + 1.9, y + 0.95, z + 0.9, r() < 0.14 ? h.cont : par);
         for (const q of [a, a + 1.83]) b.box(q, y + 0.2, z, q + 0.07, y + FLOOR, z + 0.82, h.con);
         if (r() < 0.25) { const g = new THREE.SphereGeometry(0.34, 8, 4, 0, 6.3, 0, 1.1); g.rotateX(1.1); g.translate(a + 0.5 + r(), y + 1.25, z + 0.95); b.add(g, m.ac); }
@@ -211,8 +225,8 @@ export class Houses {
     } else if (kind === 'werk') {
       body(pick([h.corr, h.corrCold, h.panelWarm])); rows(2.6, 1.2, 1.25, 0.8, () => r() < 0.4 ? [pick([4, 4, 5]), 3] : home());
       for (let i = 0, a = x0 + 0.5 + r() * 2; i < 4; i++, a += 0.45) b.tube([[a, Y0, z + 0.25], [a, top - 1 - i * 0.7, z + 0.25], [a, top - 1 - i * 0.7, z - 0.4]], 0.11 + (i % 2) * 0.06, i % 2 ? m.pipe : m.pipeRust, 6);
-      for (let y = top - 3.6; y > STREET + 6; y -= 7.8) this.win('front', z + 0.06, x1 - 3.3, y, 2.5, 3, 6, 3);
-      for (let y = top - 5.2; y > STREET + 4; y -= 7.8) { b.box(x0 - 0.1, y, z, x1 + 0.1, y + 0.1, z + 0.9, m.dark); for (let x = x0; x + 2 <= x1 + 0.3; x += 2) b.add(quad(x, y + 0.1, 2, 1.1, z + 0.88), m.rail); }
+      for (let y = top - 3.6; y > Y0 + 6; y -= 7.8) this.win('front', z + 0.06, x1 - 3.3, y, 2.5, 3, 6, 3);
+      for (let y = top - 5.2; y > Y0 + 4; y -= 7.8) { b.box(x0 - 0.1, y, z, x1 + 0.1, y + 0.1, z + 0.9, m.dark); for (let x = x0; x + 2 <= x1 + 0.3; x += 2) b.add(quad(x, y + 0.1, 2, 1.1, z + 0.88), m.rail); }
       b.box(x0 - 0.05, top - 0.5, z, x1 + 0.05, top - 0.15, z + 0.06, m.hazard); ledge(top, 0.1, 0.25);
       if (!near) for (const q of [0.25, 0.45]) { const g = new THREE.CylinderGeometry(0.42, 0.55, 5, 10), a = x0 + w * q; g.translate(a, top + 2.5, zb + 2); b.add(g, m.pipeRust); b.box(a - 0.5, top + 4.4, zb + 1.5, a + 0.5, top + 4.6, zb + 2.5, m.lampR); }
     } else if (kind === 'stufen') {
@@ -228,12 +242,13 @@ export class Houses {
     } else {
       // Kapselhaus: dunkler Kern, davor versetzt eingehängte Zellen
       body(h.panel); const n = Math.floor(w / 2.5), g = (w - n * 2.5) / 2, sk = pick([h.con, h.conWarm, h.plaster]);
-      for (let y = top - FLOOR, k = 0; y > STREET + 4; y -= FLOOR, k++) {
+      for (let y = top - FLOOR, k = 0; y > Y0 + 4; y -= FLOOR, k++) {
         for (let i = 0; i < n; i++) { if (r() < 0.1) continue; const a = x0 + g + i * 2.5 + 0.12, o = z + [0.95, 0.35, 0.65][(i + k * 2) % 3]; b.box(a, y + 0.15, z, a + 2.26, y + 2.35, o, r() < 0.08 ? h.cont : sk); this.win('front', o, a + 0.38, y + 0.35, 1.5, 1.8, r() < lit ? pick([0, 0, 0, 1, 1, 0, 3]) : 2, 3); }
         for (const f of near ? ['right', 'left', 'back'] as Face[] : ['right', 'left'] as Face[]) for (let u = f === 'back' ? x0 + g + 0.5 : zb + 0.4; u + 1.5 < (f === 'back' ? x1 : z); u += 2.3) this.win(f, f === 'right' ? x1 : f === 'left' ? x0 : zb, u, y + 0.35, 1.5, 1.8, r() < lit ? pick([0, 1, 3]) : 2, 3);
       }
       b.tube([[x0 + 0.1, Y0, z + 0.3], [x0 + 0.1, top + 0.6, z + 0.3]], 0.16, m.pipe, 6); ledge(top, 0.08, 0.3);
     }
+    if (bare) return;
     // Läden im Erdgeschoss
     for (const f of sides) { const side = f === 'left' || f === 'right', a0 = side ? zb : x0, a1 = side ? z : x1; for (let u = a0 + 0.2; u + 2.6 < a1; u += 2.8) this.win(f, f === 'front' ? z : f === 'back' ? zb : f === 'left' ? x0 : x1, u, STREET + 0.1, 2.6, 3.4, r() * 8 | 0, 4); }
     this.roof(x0, x1, kind === 'stufen' && !near ? top + 0.4 : top + (kind === 'büro' ? 0.9 : 0.3), kind === 'stufen' && !near ? z - 1.2 : z, r, near);

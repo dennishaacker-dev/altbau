@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CANYON, WIPE, type Shot } from '../intro';
 import { NOISE } from './fx';
 import { rng } from './pix';
-import { Houses, flatSnow, makeHouseMats, makeStreet, makeTraffic, type HouseKind } from './houses';
+import { Houses, flatSnow, makeStreet, makeTraffic, type HouseKind } from './houses';
 import { Batch, quad, type World } from './world';
 
 /** Häuserschlucht der Anfangsszene. Ein Abschnitt von 96 m läuft endlos durch. */
@@ -16,7 +16,7 @@ export class Canyon {
   private sky!: THREE.Mesh; private show = { value: 0 }; private lane: THREE.Object3D[] = [];
 
   constructor(private w: World) {
-    const m = w.mats, P = CANYON.period, H = makeHouseMats(m), seg = new THREE.Group(), b = new Batch(), r = rng(71), snow = (to: Batch, x0: number, x1: number, y: number, z0: number, z1: number, fill?: number) => flatSnow(to, m.snow, x0, x1, y, z0, z1, fill);
+    const m = w.mats, P = CANYON.period, H = w.houseMats, seg = new THREE.Group(), b = new Batch(), r = rng(71), snow = (to: Batch, x0: number, x1: number, y: number, z0: number, z1: number, fill?: number) => flatSnow(to, m.snow, x0, x1, y, z0, z1, fill);
     /** Häuserzeile; die Typen wechseln sich ab, damit nie zwei gleiche nebeneinander stehen */
     const row = (to: Batch, kinds: HouseKind[], z: number, lo: number, hi: number, wMin: number, wMax: number, gap: number, seed: number, lit: number, near = false) => {
       const h = new Houses(to, m, H, snow);
@@ -32,8 +32,7 @@ export class Canyon {
     // Straßen tief unten, zwischen den Zeilen
     makeStreet(b, P, m, [{ z0: -11.6, z1: -3.6 }, { z0: 2, z1: 12.8 }]);
     // Werbetafeln und senkrechte Neonschilder
-    const vsign = (to: Batch, q: THREE.Material, x: number, y: number, z: number, k: number) => { const [sw, sh] = (q.userData.size as number[]).map(s => s * k); to.box(x, y, z, x + 0.16, y + sh, z + sw, H.beam); const f = quad(0, 0, sw, sh, 0), u = f.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, i % 2, i < 2 ? 1 : 0); for (const d of [1, -1]) { const g = f.clone(); g.rotateY(d * Math.PI / 2); g.translate(x + 0.08 + d * 0.1, y, d > 0 ? z + sw : z); to.add(g, q); } for (const h of [0.15, 0.85]) to.box(x + 0.04, y + sh * h, z - 1.6, x + 0.12, y + sh * h + 0.1, z, H.beam); };
-    const bill = (to: Batch, n: number, x: number, y: number, z: number, k: number) => { const [sw, sh] = (H.boards[n].userData.size as number[]).map(s => s * k); to.box(x, y, z, x + sw, y + sh, z + 0.25, H.boards[n], undefined, true); for (const h of [0.15, 0.5, 0.85]) to.box(x + sw * h, y - 0.4, z - 2.4, x + sw * h + 0.14, y + sh, z, H.beam); };
+    const signs = new Houses(b, m, H, snow), vsign = signs.vsign.bind(signs), bill = signs.bill.bind(signs);
     vsign(b, H.vPfand, 17, 5, -11.4, 1.6); vsign(b, H.vKino, 36.5, 4, -11.4, 1.7); vsign(b, H.vArzt, 57, 3.5, -11.4, 1.5); vsign(b, H.vBar, 78, 5, -11.4, 1.6); vsign(b, H.vHotel, 92, 4, -11.4, 1.7);
     bill(b, 1, 32, 16, -21.6, 1.7); bill(b, 0, 70, 18, -21.6, 1.8); bill(b, 2, 2, 17, -21.6, 1.7);
     // Leuchtreklamen, teils hochkant an Auslegern

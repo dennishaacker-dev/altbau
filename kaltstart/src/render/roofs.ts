@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { D, GATES } from '../sim/level';
 import type { Game } from '../sim/game';
 import { PPM, rng } from './pix';
+import { Houses, flatSnow, type HouseKind } from './houses';
 import { Batch, quad, type World } from './world';
 
 /** Dächer und Eingang des Hochhauses, dazu die Lichtschranken beider Räume */
@@ -12,26 +13,17 @@ export class Roofs {
   private flags: THREE.Object3D[] = [];
 
   constructor(private w: World) {
-    const b = new Batch(), far = new Batch();
-    this.roofs(b); this.house(b); this.canyon(far);
+    const b = new Batch(), far = new Batch(), kit = (to: Batch) => new Houses(to, w.mats, w.houseMats, (t, x0, x1, y, z0, z1, f) => flatSnow(t, w.mats.snow, x0, x1, y, z0, z1, f)), near = kit(b), back = kit(far);
+    this.roofs(b, near); this.house(b, near); this.canyon(far, back); near.flush(); back.flush();
     b.build(w.scene); far.build(w.scene);
     GATES.forEach((g, n) => this.gate(g.x, g.y, n));
   }
 
-  /** Hausfassade mit teils beleuchteten Fenstern. Auch für ferne Häuser der Schlucht gedacht */
-  tower(b: Batch, x0: number, x1: number, y0: number, y1: number, z: number, skin: THREE.Material, seed: number, lit = 0.4) {
-    const m = this.w.mats, r = rng(seed);
-    b.box(x0, y0, z - 5, x1, y1, z, skin);
-    for (let y = y1 - 2.3; y > y0; y -= 2.6) {
-      b.box(x0, y - 0.5, z, x1, y - 0.36, z + 0.08, m.beam);
-      for (let x = x0 + 0.7; x + 1.1 < x1; x += 1.9) b.box(x, y, z, x + 1, y + 1.2, z + 0.05, r() < lit ? m.window : m.dark, undefined, r() < 2);
-    }
-  }
-
-  private roofs(b: Batch) {
-    const { w } = this, m = w.mats, skins = [m.brick, m.corrCold, m.panel, m.panel, m.panelWarm];
+  private roofs(b: Batch, near: Houses) {
+    const { w } = this, m = w.mats, H = w.houseMats, kinds: HouseKind[] = ['mietshaus', 'werk', 'platte', 'kapseln', 'mietshaus'], skins = [H.brickRed, H.corrCold, H.con, H.conDark, H.plaster];
     D.blocks.forEach(([x0, x1, y], i) => {
-      this.tower(b, x0, x1, -22, y - 0.5, 2, skins[i], 40 + i, 0.3);
+      // Das Haus unter dem Dach; die Fassade endet unter der Dachkante, damit nichts vor den Füßen steht
+      near.house(kinds[i], x0, x1, y - 1.1, 1.95, 40 + i, 0.45, true, -22); b.box(x0, -22, -6, x1, y - 0.5, -3, skins[i]); b.box(x0, y - 1.1, -3.1, x1, y - 0.5, 2.05, H.con);
       b.box(x0, y - 0.5, -6, x1, y, 2.1, m.floorSide, m.floorTop); w.snowCap(b, x0, x1, y, -5.8, 1.8, 0.35);
       // Brüstung hinten, Lücke zeigt die Stadt
       b.box(x0, y, -6, x1, y + 0.55, -5.7, skins[i]); w.snowCap(b, x0, x1, y + 0.55, -6, -5.7);
@@ -39,7 +31,8 @@ export class Roofs {
       for (let x = x0 + 0.3; x + 2 < Math.min(x1, D.house); x += 2) b.add(quad(x, y + 0.5, 2, 36 / PPM, -5.8), m.rail);
     });
     // Treppenhaus
-    b.box(D.left - 8, -20, -6, D.left, 26, 2.1, m.brick);
+    b.box(D.left - 8, -20, -6, D.left - 0.05, 26, -2.8, H.brickRed); near.house('mietshaus', D.left - 8, D.left, 26, 2.1, 77, 0.45, false, -20);
+    near.vsign(b, H.vHotel, D.left + 0.3, 5.4, -3.4, 1.15, true);
     b.box(D.door - 1.5, 0, -6, D.door + 1.5, 3.2, -2.2, m.panelWarm); b.box(D.door - 0.56, 0, -2.2, D.door + 0.56, 2.25, -2.15, m.door, undefined, true); b.box(D.door - 0.2, 2.45, -2.2, D.door + 0.2, 2.55, -2.05, m.lampO); w.snowCap(b, D.door - 1.5, D.door + 1.5, 3.2, -5.5, -2.2);
     // Lüfter als Deckung
     for (const v of [D.vent, D.vent2]) { b.box(v.x0, v.y, -1, v.x1, v.y + v.h, 0.75, m.ac, m.dark, true); w.snowCap(b, v.x0, v.x1, v.y + v.h, -1, 0.2); }
@@ -70,12 +63,12 @@ export class Roofs {
     w.fx.mist(341, -3.5, -4, 90, 7, 0xd06a34, 0xc8602e, 0.5, 0.07); w.fx.mist(341, 1, -7, 90, 8, 0x8a4a34, 0x7a4636, 0.35, 0.1, 0.16); w.flatMist.push(w.fx.mist(332, 0.6, 1.4, 62, 3, 0x35626a, 0x4a6a72, 0.18, 0.25, 0.3));
   }
 
-  private house(b: Batch) {
+  private house(b: Batch, near: Houses) {
     const { w } = this, m = w.mats, x0 = D.house, x1 = D.right, y = 4.4, c = D.ceil;
     // Hochhaus: unten offen wie ein Puppenhaus, darüber Fassade
-    this.tower(b, x0, x1 + 8, c, 34, 2, m.corrCold, 91, 0.45); b.box(x0 - 0.15, c - 0.15, -5, x1, c + 0.25, 2.2, m.beam);
+    near.house('büro', x0, x1 + 8, 34, 2, 91, 0.5, false, c + 0.25); b.box(x0, c, -6, x1 + 8, 34, -2.9, w.houseMats.steel); b.box(x0 - 0.15, c - 0.15, -5, x1, c + 0.25, 2.2, m.beam);
     b.box(x0, y, -5.4, x1, c, -4.8, m.panel); b.box(x1, -20, -6, x1 + 8, c, 2.1, m.panel);
-    b.box(x0, y, -4.8, x0 + 0.5, c, -2, m.post); b.box(x0 + 1.2, 9.6, 2, x0 + 1.2 + 74 / PPM * 1.6, 9.6 + 20 / PPM * 1.6, 2.15, m.sector, undefined, true);
+    b.box(x0, y, -4.8, x0 + 0.5, c, -2, m.post); b.box(x0 + 1.2, 9.6, 2, x0 + 1.2 + 74 / PPM * 1.6, 9.6 + 20 / PPM * 1.6, 2.5, m.sector, undefined, true);
     for (let x = x0 + 3; x < x1; x += 4) b.box(x, y, -4.9, x + 0.4, c, -4.2, m.post);
     for (const [q, r] of [[7.1, 0.18], [6.7, 0.1]]) b.tube([[x0, q, -4.3], [x1, q, -4.3]], r, m.pipe, 8);
     // Kapsel mit der Tarnhaut
@@ -90,9 +83,13 @@ export class Roofs {
   }
 
   /** Nahe Hochhäuser hinter und unter den Dächern; später auch Kulisse für den Anflug */
-  private canyon(b: Batch) {
-    const m = this.w.mats, r = rng(17), skins = [m.corrCold, m.panel, m.brick, m.corr];
-    for (let x = 286, i = 0; x < 396; i++) { const wd = 6 + r() * 7, top = (i % 3 === 1 ? 2 : 6) + r() * 9; if (r() < 0.82) this.tower(b, x, x + wd, -26, top, -15 - r() * 7, skins[i % 4], 200 + i, 0.35); x += wd + 1 + r() * 3.5; }
+  private canyon(b: Batch, back: Houses) {
+    const { w } = this, m = w.mats, H = w.houseMats, r = rng(17), kinds: HouseKind[] = ['mietshaus', 'platte', 'büro', 'kapseln', 'werk', 'stufen', 'platte'];
+    for (let x = 280, i = 0; x < 400; i++) { const k = kinds[i % 7], wd = 6.5 + r() * 6, top = (i % 3 === 1 ? 1.5 : 5) + r() * 7 + (k === 'büro' || k === 'stufen' ? 4 : 0); back.house(k, x, x + wd, top, -15 - r() * 6, 200 + i, 0.34); x += wd + 1 + r() * 3.5; }
+    back.vsign(b, H.vPfand, 313.2, 1.8, -13.4, 1.5, true); back.vsign(b, H.vBar, 336.2, 6.2, -13.4, 1.5, true); back.vsign(b, H.vKino, 351.6, 5.6, -13.4, 1.4, true); back.vsign(b, H.vArzt, 325, 3.2, -13.4, 1.1, true);
+    back.bill(b, 0, 340.6, 10.4, -14, 1.15); back.bill(b, 1, 315.5, 8.2, -14, 1.1); back.bill(b, 2, 356.6, 9.6, -14, 1.1);
+    // Verkehr in der Schlucht hinter den Dächern
+    for (const [x, y, z, v] of [[300, 8.6, -11.5, 4.2], [352, 11.4, -12.5, -5], [330, 14.2, -12, 6.5], [372, 9.8, -11, -7]]) w.flyer(x, y, z, v, 284, 398);
     // Leuchtschriften in der Schlucht
     for (const [x, y, q, k] of [[307, 5, m.neonFood, 2.4], [327, 2, m.neonHotel, 2], [352, 4.2, m.neonCorp, 2.6]] as const) b.box(x, y, -13.4, x + 2 * k, y + 0.56 * k, -13.2, q, undefined, true);
   }

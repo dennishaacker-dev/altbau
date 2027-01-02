@@ -7,6 +7,7 @@ import { cityTexture, gliderTexture, makeMaterials, type Mats } from './textures
 import type { Fx } from './fx';
 import { LAMP_SHADE, LightPool } from './lights';
 import { Rooms } from './rooms';
+import { makeHouseMats, type HouseMats } from './houses';
 import { Roofs } from './roofs';
 import { makeWet, puddle } from './depth';
 import { Drift, DriftMesh, type Foot } from './drift';
@@ -91,7 +92,7 @@ export class World {
   /** Gemalte Nebelschwaden, die der echte Nebel ersetzt */
   flatMist: THREE.Object3D[] = [];
   private rooms: Rooms;
-  private roofs: Roofs;
+  private roofs: Roofs; houseMats: HouseMats;
   private tower: Tower;
   private drifts: DriftMesh[]; private wasAir = false;
   private canyon: Canyon;
@@ -230,13 +231,16 @@ export class World {
     this.lights();
     const far = new Batch(); for (const q of L.walls) if (q.x0 > 100) this.wall(far, q); far.build(s);
     this.rooms = new Rooms(this);
-    this.roofs = new Roofs(this);
+    this.houseMats = makeHouseMats(m); this.roofs = new Roofs(this);
     // Loser Schnee auf dem Weg: Hof mit Lücken für Schacht und Kammer, Dächer bis zum Hochhaus
     const roof = D.blocks.map(([x0, x1, y]) => [x0, Math.min(x1, D.house), y] as [number, number, number]);
     this.drifts = [new Drift([[L.left, L.pit.x0, 0], [L.pit.x1, 18.8, 0], [28.2, 70, 0]], 24, 501, Math.random, puddle), new Drift(roof, 26, 502, Math.random, puddle)].map(d => new DriftMesh(d, m.snow, s));
     this.tower = new Tower(this);
     this.canyon = new Canyon(this);
   }
+
+  /** Fernes Flugauto, das zwischen `x0` und `x1` hin und her fliegt */
+  flyer(x: number, y: number, z: number, v: number, x0: number, x1: number, scale = 1.2) { const g = this.car(v > 0 ? 1 : -1, v > 0 ? 0xffc080 : 0xbfe8ff, scale); g.position.set(x, y, z); this.scene.add(g); this.cars.push({ o: g, v, x0, x1 }); }
 
   /** Umbaustation: dort wechselt man Implantate und speichert */
   station(b: Batch, x: number, y = 0) {

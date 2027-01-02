@@ -19,7 +19,7 @@ const ROOM: Record<Game['room'], { k: number; h: number; z: number; c: number; w
 };
 const GROUNDS = 5;
 
-interface Flash { x: number; y: number; c: THREE.Color; age: number }
+interface Flash { dir: number; x: number; y: number; c: THREE.Color; age: number }
 
 /** Sammelt, was im Nebel leuchtet und ihn bewegt: Lampen, Schüsse, Zielstrahlen, Dampfdüsen, Figuren */
 export class FogField {
@@ -30,14 +30,19 @@ export class FogField {
     hz: { value: Array.from({ length: STEAM.length }, () => new THREE.Vector3()) },
     pf: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4(0, 0, 0, 0)) },
   };
+  /** das jüngste Mündungsfeuer im Bild */
+  flash(camX: number) { const f = this.flashes.filter(f => Math.abs(f.x - camX) < 12).pop(); return f ? { x: f.x - f.dir * 0.4, y: f.y, c: f.c, k: (1 - f.age / 0.16) ** 2 } : null; }
   private flashes: Flash[] = []; private seen = new WeakSet<object>();
   constructor(private pool: LightPool, trail: THREE.Vector4[]) { this.u.tr.value = trail; }
   /** In der Flugszene über der Schlucht gibt es keinen Bodennebel */
   on(camX: number) { return camX > -100; }
-  update(g: Game, dt: number, t: number, camX: number) {
-    const r = ROOM[g.room], u = this.u; u.t.value = t;
-    for (const b of g.bullets) if (!this.seen.has(b)) { this.seen.add(b); this.flashes.push({ x: b.x, y: b.y, c: new THREE.Color(b.mine ? 0xffb060 : 0xff6a3a), age: 0 }); }
+  /** Neue Schüsse merken. Läuft vor der Welt, damit Licht und Schatten im selben Bild wie der Schuss kommen */
+  shots(g: Game, dt: number) {
+    for (const b of g.bullets) if (!this.seen.has(b)) { this.seen.add(b); this.flashes.push({ dir: Math.sign(b.vx), x: b.x, y: b.y, c: new THREE.Color(b.mine ? 0xffb060 : 0xff6a3a), age: 0 }); }
     this.flashes = this.flashes.filter(f => (f.age += dt) < 0.16);
+  }
+  update(g: Game, t: number, camX: number) {
+    const r = ROOM[g.room], u = this.u; u.t.value = t;
     u.dens.value = r.k; u.top.value = r.h; u.own.value.setHex(r.c); u.warm.value.setHex(r.warm ?? r.c); u.back.value = r.z;
     u.gr.value.forEach((v, i) => { const q = (r.g ?? FLAT)[i]; if (q) v.set(...q); else v.set(1e5, 1e5, 0); });
     let n = 0;

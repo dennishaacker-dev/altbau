@@ -234,16 +234,19 @@ function draw(dt: number) {
     }
   }
   fx.lines(lines);
+  fog.shots(game, dt); world.pool.shadows = rich; world.pool.flash = fog.flash(look.x);
   world.update(game, intro, dt, time, look.x, look.y);
+  world.pool.forFigures = true;
   hero.update(p, game.cyber, dt, time, renderer, rx, ry, false, scene && !scene.body ? 1e9 : rx);
   if (scene && !scene.canyon && scene.y < 7.5 && scene.thrust > 0.4) fx.emit(1, scene.x + (Math.random() < 0.5 ? -4 : 3.6), 0.05, 1.5, (Math.random() - 0.5) * 9, 0.3, 2.5, WHITE, 0.6, 0);
   squad.forEach((c, n) => { const g = game.guards[n]; c.update(g, null, dt, time, renderer, g.prevX + (g.x - g.prevX) * k, g.y, g.shield, look.x, g.shield && !g.shieldUp && g.state !== 'hurt'); });
-  shade.update(game.solids, (x, y) => world.snowy(x, y)); world.pool.shadows = rich;
+  world.pool.forFigures = false;
+  shade.update(game.solids, (x, y) => world.snowy(x, y));
   fx.update(dt, cam, renderer.domElement.height / 2 / Math.tan(FOV * Math.PI / 360));
   post.u.t.value = time % 100; dark = Math.max(0, dark - dt * 1.6); post.u.fade.value = Math.max(game.fade, dark);
   if (ui.screen === null && intro.state !== 'run') sound.jets(game.time, p.x);
   sound.engine(intro.state === 'run' || intro.state === 'title' ? (intro.locked ? 0 : scene?.thrust ?? 0.3) : 0); post.u.hit.value = hit;
-  fog.update(game, dt, time, look.x); for (const m of world.flatMist) m.visible = !rich;
+  fog.update(game, time, look.x); for (const m of world.flatMist) m.visible = !rich;
   post.draw(dt, rich, SKY[game.room], fog.on(look.x));
   ui.hud(game, input, dt, (x, y) => { v.set(x, y, 0).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; });
 }
